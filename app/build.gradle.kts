@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.room)
 }
 
 android {
@@ -36,6 +37,12 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+// Exported schemas are checked in so later database versions can use AutoMigration
+// instead of wiping users' expenses.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {

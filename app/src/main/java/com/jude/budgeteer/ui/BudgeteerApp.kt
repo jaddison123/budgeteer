@@ -23,7 +23,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import com.jude.budgeteer.R
 import com.jude.budgeteer.ui.currency.CurrencyScreen
 import com.jude.budgeteer.ui.dashboard.DashboardScreen
@@ -96,6 +95,7 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
             composable<TransactionsRoute> {
                 TransactionsScreen(
                     onAddClick = { navController.navigate(AddTransactionRoute) },
+                    onTransactionClick = { id -> navController.navigate(TransactionDetailRoute(id)) },
                 )
             }
             composable<CurrencyRoute> { CurrencyScreen() }
@@ -103,11 +103,9 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
             composable<AddTransactionRoute> {
                 AddTransactionScreen(onNavigateUp = { navController.navigateUp() })
             }
-            composable<TransactionDetailRoute> { entry ->
-                TransactionDetailScreen(
-                    transactionId = entry.toRoute<TransactionDetailRoute>().transactionId,
-                    onNavigateUp = { navController.navigateUp() },
-                )
+            // The detail ViewModel reads the id from the route itself via SavedStateHandle.
+            composable<TransactionDetailRoute> {
+                TransactionDetailScreen(onNavigateUp = { navController.navigateUp() })
             }
         }
     }

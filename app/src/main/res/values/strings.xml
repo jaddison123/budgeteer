@@ -9,21 +9,69 @@
 
     <!-- Shared actions -->
     <string name="action_navigate_up">Back</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_edit">Edit expense</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel_edit">Discard changes</string>
+    <string name="action_choose_date">Choose date</string>
+    <string name="action_previous_month">Previous month</string>
+    <string name="action_next_month">Next month</string>
+
+    <!-- Categories -->
+    <string name="category_rent">Rent</string>
+    <string name="category_groceries">Groceries</string>
+    <string name="category_eating_out">Eating out</string>
+    <string name="category_transport">Transport</string>
+    <string name="category_course_materials">Course materials</string>
+    <string name="category_social">Social</string>
+    <string name="category_subscriptions">Subscriptions</string>
+    <string name="category_other">Other</string>
 
     <!-- Screen titles -->
     <string name="title_dashboard">This month</string>
     <string name="title_transactions">Transactions</string>
     <string name="title_add_transaction">Add expense</string>
     <string name="title_transaction_detail">Expense</string>
+    <string name="title_edit_transaction">Edit expense</string>
     <string name="title_currency">Currency</string>
     <string name="title_settings">Settings</string>
 
     <!-- Interim screen text, replaced as each screen is built in later milestones -->
     <string name="dashboard_not_ready">Spending against your budget will appear here.</string>
-    <string name="transactions_not_ready">Expenses you add will be listed here.</string>
-    <string name="transactions_add">Add expense</string>
-    <string name="add_transaction_not_ready">The expense form is not available yet.</string>
-    <string name="transaction_detail_not_ready">Details for expense %1$d are not available yet.</string>
     <string name="currency_not_ready">Exchange rates and conversion will appear here.</string>
     <string name="settings_not_ready">Home currency, budget and notification settings will appear here.</string>
+
+    <!-- Transactions list -->
+    <string name="transactions_add">Add expense</string>
+    <string name="filter_all">All</string>
+    <string name="day_today">Today</string>
+    <string name="day_yesterday">Yesterday</string>
+    <string name="transactions_empty">No expenses in %1$s.</string>
+    <string name="transactions_empty_filtered">No %1$s expenses in %2$s.</string>
+    <string name="error_load_transactions">Couldn’t load expenses. Try again later.</string>
+
+    <!-- Expense form -->
+    <string name="field_amount">Amount</string>
+    <string name="field_category">Category</string>
+    <string name="field_date">Date</string>
+    <string name="field_note">Note (optional)</string>
+    <string name="note_counter">%1$d / %2$d</string>
+    <string name="error_amount_required">Enter an amount</string>
+    <string name="error_amount_invalid">Enter a number, like 12.50</string>
+    <string name="error_amount_decimals">Too many decimal places for this currency</string>
+    <string name="error_amount_zero">Amount must be more than zero</string>
+    <string name="error_amount_too_large">Amount must be 1,000,000 or less</string>
+    <string name="error_category_required">Choose a category</string>
+    <string name="error_date_future">Date can’t be in the future</string>
+    <string name="error_save_failed">Couldn’t save the expense. Try again.</string>
+
+    <!-- Expense detail -->
+    <string name="note_none">None</string>
+    <string name="transaction_not_found">This expense no longer exists.</string>
+    <string name="error_load_transaction">Couldn’t load this expense.</string>
+    <string name="error_delete_failed">Couldn’t delete the expense. Try again.</string>
+    <string name="delete_confirm_title">Delete this expense?</string>
+    <string name="delete_confirm_message">It will be removed from your totals. This can’t be undone.</string>
 </resources>
