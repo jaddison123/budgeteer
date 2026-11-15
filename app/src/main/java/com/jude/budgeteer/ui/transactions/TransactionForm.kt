@@ -121,6 +121,24 @@ sealed interface FormValidation {
 }
 
 /**
+ * Problem with a typed money amount, or null if it is acceptable: present, a number, no
+ * more decimal places than [currencyCode] has, above zero and at most 1,000,000. Shared by
+ * the expense form and the budget and limit dialogs so they accept exactly the same input.
+ */
+@StringRes
+fun amountInputError(text: String, currencyCode: String): Int? {
+    val parsed = parseAmount(text, currencyCode)
+    return when {
+        text.isBlank() -> R.string.error_amount_required
+        parsed == ParsedAmount.TooManyDecimals -> R.string.error_amount_decimals
+        parsed !is ParsedAmount.Valid -> R.string.error_amount_invalid
+        parsed.minor == 0L -> R.string.error_amount_zero
+        toMajorUnits(parsed.minor, currencyCode) > MAX_AMOUNT -> R.string.error_amount_too_large
+        else -> null
+    }
+}
+
+/**
  * Checks every field and reports all problems at once, so the user can fix them in one pass.
  * [today] is passed in so the future-date rule can be tested. [hasRate] is false when the
  * chosen currency needs conversion but no rate has ever been downloaded for it; saving is
@@ -128,14 +146,7 @@ sealed interface FormValidation {
  */
 fun TransactionFormState.validate(today: LocalDate, hasRate: Boolean): FormValidation {
     val parsed = parseAmount(amountText, currencyCode)
-    val amountError = when {
-        amountText.isBlank() -> R.string.error_amount_required
-        parsed == ParsedAmount.TooManyDecimals -> R.string.error_amount_decimals
-        parsed !is ParsedAmount.Valid -> R.string.error_amount_invalid
-        parsed.minor == 0L -> R.string.error_amount_zero
-        toMajorUnits(parsed.minor, currencyCode) > MAX_AMOUNT -> R.string.error_amount_too_large
-        else -> null
-    }
+    val amountError = amountInputError(amountText, currencyCode)
     val errors = TransactionFormErrors(
         amount = amountError,
         currency = if (hasRate) null else R.string.error_rate_missing,

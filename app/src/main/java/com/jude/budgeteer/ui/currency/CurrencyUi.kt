@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,15 +18,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.formatRate
 import com.jude.budgeteer.data.repository.RateQuote
+import com.jude.budgeteer.data.repository.RefreshOutcome
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
+
+/** Short explanation of a download result, for Snackbars and messages. */
+@StringRes
+fun RefreshOutcome.messageRes(): Int = when (this) {
+    RefreshOutcome.UPDATED, RefreshOutcome.UP_TO_DATE -> R.string.rates_up_to_date
+    RefreshOutcome.NO_CONNECTION -> R.string.refresh_no_connection
+    RefreshOutcome.RATE_LIMITED -> R.string.refresh_rate_limited
+    RefreshOutcome.SERVER_ERROR -> R.string.refresh_server_error
+    RefreshOutcome.INVALID_RESPONSE -> R.string.refresh_invalid_response
+    RefreshOutcome.STORAGE_ERROR -> R.string.refresh_storage_error
+}
+
+/** Credit and link required by the rate provider's terms of use. */
+@Composable
+fun RatesAttribution(modifier: Modifier = Modifier) {
+    val linkStyle = TextLinkStyles(
+        SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline),
+    )
+    val label = stringResource(R.string.attribution_rates)
+    Text(
+        text = buildAnnotatedString {
+            withLink(LinkAnnotation.Url(ATTRIBUTION_URL, linkStyle)) { append(label) }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        modifier = modifier,
+    )
+}
+
+private const val ATTRIBUTION_URL = "https://www.exchangerate-api.com"
 
 /** Rates at least this many days old are highlighted as out of date. */
 private const val STALE_AFTER_DAYS = 2L

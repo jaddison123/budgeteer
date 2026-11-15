@@ -227,7 +227,6 @@ private fun TransactionRow(transaction: TransactionEntity, onClick: () -> Unit) 
                 }
             }
         },
-
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

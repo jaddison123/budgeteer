@@ -41,13 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +60,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val chartDateFormatter = DateTimeFormatter.ofPattern("d MMM")
-private const val ATTRIBUTION_URL = "https://www.exchangerate-api.com"
 
 /** Currency tab: connects [CurrencyViewModel] to [CurrencyContent]. */
 @Composable
@@ -159,7 +152,7 @@ fun CurrencyContent(
                 )
                 RateHistoryChart(state.history)
             }
-            Attribution()
+            RatesAttribution()
         }
     }
 }
@@ -318,33 +311,11 @@ private fun RateHistoryChart(history: List<RateQuote>) {
 private fun chartDate(instant: Instant): String =
     instant.atZone(ZoneId.systemDefault()).toLocalDate().format(chartDateFormatter)
 
-/** Credit and link required by the rate provider's terms of use. */
-@Composable
-private fun Attribution() {
-    val linkStyle = TextLinkStyles(
-        SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline),
-    )
-    val label = stringResource(R.string.attribution_rates)
-    Text(
-        text = buildAnnotatedString {
-            withLink(LinkAnnotation.Url(ATTRIBUTION_URL, linkStyle)) { append(label) }
-        },
-        style = MaterialTheme.typography.bodySmall,
-    )
-}
-
 /** Snackbar text for a refresh result, including the age of the rates still being shown. */
 @Composable
 private fun refreshMessageText(outcome: RefreshOutcome, quote: RateQuote?, today: LocalDate): String {
-    val reason = when (outcome) {
-        RefreshOutcome.UPDATED, RefreshOutcome.UP_TO_DATE -> return stringResource(R.string.rates_up_to_date)
-        RefreshOutcome.NO_CONNECTION -> stringResource(R.string.refresh_no_connection)
-        RefreshOutcome.RATE_LIMITED -> stringResource(R.string.refresh_rate_limited)
-        RefreshOutcome.SERVER_ERROR -> stringResource(R.string.refresh_server_error)
-        RefreshOutcome.INVALID_RESPONSE -> stringResource(R.string.refresh_invalid_response)
-        RefreshOutcome.STORAGE_ERROR -> stringResource(R.string.refresh_storage_error)
-    }
-    if (quote == null) return reason
+    val reason = stringResource(outcome.messageRes())
+    if (!outcome.isFailure || quote == null) return reason
     return stringResource(R.string.refresh_failed_with_fallback, reason, ratesFromText(quote.ratesFrom, today))
 }
 

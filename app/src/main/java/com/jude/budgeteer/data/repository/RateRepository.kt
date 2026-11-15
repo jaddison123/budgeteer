@@ -118,6 +118,10 @@ class RateRepository(
             dao.observeLatest(base, code).map { it?.toQuote() }
         }
 
+    /** Newest stored rate for every currency against [base], keyed by currency code. */
+    suspend fun latestRates(base: String): Map<String, RateQuote> =
+        dao.latestRatesFor(base).associate { it.currencyCode to it.toQuote() }
+
     /** Up to 30 daily snapshots for the pair, oldest first. */
     fun observeHistory(base: String, code: String): Flow<List<RateQuote>> =
         dao.observeHistory(base, code, HISTORY_DAYS).map { rows -> rows.map { it.toQuote() } }

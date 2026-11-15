@@ -91,7 +91,9 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding),
         ) {
-            composable<DashboardRoute> { DashboardScreen() }
+            composable<DashboardRoute> {
+                DashboardScreen(onSetBudgetClick = { navController.navigateToTab(SettingsRoute) })
+            }
             composable<TransactionsRoute> {
                 TransactionsScreen(
                     onAddClick = { navController.navigate(AddTransactionRoute) },

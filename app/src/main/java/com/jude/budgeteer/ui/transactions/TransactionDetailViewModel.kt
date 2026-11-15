@@ -18,6 +18,7 @@ import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,19 +56,22 @@ class TransactionDetailViewModel(
     private val transactionId: Long,
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
-    private val homeCurrency: String,
+    homeCurrency: Flow<String>,
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
+    // The home currency is empty until settings load; it is only needed once editing starts.
     private val _uiState = MutableStateFlow(
         TransactionDetailUiState(
             today = today(),
-            conversion = ConversionState(homeCurrency = homeCurrency, currencies = listOf(homeCurrency)),
+            conversion = ConversionState(homeCurrency = "", currencies = emptyList()),
         ),
     )
 
     /** Current screen state. */
     val uiState: StateFlow<TransactionDetailUiState> = _uiState.asStateFlow()
+
+    private val home: String get() = _uiState.value.conversion.homeCurrency
 
     init {
         viewModelScope.launch {
@@ -87,16 +91,20 @@ class TransactionDetailViewModel(
                 }
         }
         viewModelScope.launch {
-            rateRepository.observeCurrencies(homeCurrency)
-                .catch { emit(listOf(homeCurrency)) }
+            homeCurrency.collect { code -> updateConversion { it.copy(homeCurrency = code) } }
+        }
+        viewModelScope.launch {
+            homeCurrency
+                .flatMapLatest { code -> rateRepository.observeCurrencies(code) }
+                .catch { emit(listOf(home)) }
                 .collect { codes -> updateConversion { it.copy(currencies = codes) } }
         }
         // While editing, follow the latest stored rate for whichever currency is selected.
         viewModelScope.launch {
-            _uiState.map { it.editForm?.currencyCode }
+            _uiState.map { it.conversion.homeCurrency to it.editForm?.currencyCode }
                 .distinctUntilChanged()
-                .flatMapLatest { code ->
-                    if (code == null || code == homeCurrency) flowOf(null) else rateRepository.observeRate(homeCurrency, code)
+                .flatMapLatest { (base, code) ->
+                    if (code == null || base.isEmpty() || code == base) flowOf(null) else rateRepository.observeRate(base, code)
                 }
                 .catch { emit(null) }
                 .collect { latest -> _uiState.update { it.withQuote(latest) } }
@@ -106,6 +114,7 @@ class TransactionDetailViewModel(
     /** Switches to edit mode, starting from the stored values. */
     fun onEditClick() {
         val transaction = _uiState.value.transaction ?: return
+        if (home.isEmpty()) return
         _uiState.update {
             it.copy(
                 editForm = TransactionFormState(
@@ -134,7 +143,7 @@ class TransactionDetailViewModel(
         // Drop the previous currency's rate at once; the observer supplies the new one.
         _uiState.update { it.withQuote(null) }
         val original = _uiState.value.transaction?.currencyCode
-        if (code != homeCurrency && code != original) fetchRates()
+        if (code != home && code != original) fetchRates()
     }
 
     /** Sets the chosen category. */
@@ -162,7 +171,7 @@ class TransactionDetailViewModel(
         val existing = state.transaction ?: return
         val form = state.editForm ?: return
         if (state.isSaving) return
-        val hasRate = form.currencyCode == homeCurrency ||
+        val hasRate = form.currencyCode == state.conversion.homeCurrency ||
             form.currencyCode == existing.currencyCode ||
             state.conversion.quote?.currencyCode == form.currencyCode
 
@@ -220,9 +229,10 @@ class TransactionDetailViewModel(
     }
 
     private fun fetchRates() {
+        val base = home
         updateConversion { it.copy(isFetchingRate = true) }
         viewModelScope.launch {
-            rateRepository.refresh(homeCurrency)
+            rateRepository.refresh(base)
             updateConversion { it.copy(isFetchingRate = false) }
         }
     }
@@ -265,7 +275,7 @@ class TransactionDetailViewModel(
                     transactionId = route.transactionId,
                     transactionRepository = container.transactionRepository,
                     rateRepository = container.rateRepository,
-                    homeCurrency = container.homeCurrency,
+                    homeCurrency = container.settingsRepository.homeCurrency,
                 )
             }
         }

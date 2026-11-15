@@ -36,6 +36,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // For the version number shown in Settings > About.
+        buildConfig = true
     }
 }
 

@@ -16,12 +16,14 @@ import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.RefreshOutcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -79,23 +81,21 @@ data class CurrencyUiState(
         }
 }
 
+/** USD is the most common second currency; EUR when USD is already home. */
+private fun defaultTarget(home: String): String = if (home == "USD") "EUR" else "USD"
+
 /** Converter, current rate and stored history for one currency against the home currency. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CurrencyViewModel(
     private val rateRepository: RateRepository,
-    private val homeCurrency: String,
+    homeCurrency: Flow<String>,
     private val clock: () -> Instant = Instant::now,
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
+    // Both codes stay empty until settings load; the screen shows a spinner meanwhile.
     private val _uiState = MutableStateFlow(
-        CurrencyUiState(
-            homeCurrency = homeCurrency,
-            // USD is the most common second currency; EUR when USD is already home.
-            targetCurrency = if (homeCurrency == "USD") "EUR" else "USD",
-            today = today(),
-            now = clock(),
-        ),
+        CurrencyUiState(homeCurrency = "", targetCurrency = "", today = today(), now = clock()),
     )
 
     /** Current screen state. */
@@ -103,17 +103,34 @@ class CurrencyViewModel(
 
     init {
         viewModelScope.launch {
-            rateRepository.observeCurrencies(homeCurrency)
-                .catch { emit(emptyList()) }
-                .collect { codes -> _uiState.update { it.copy(currencies = codes - homeCurrency) } }
+            homeCurrency.collect { home ->
+                _uiState.update {
+                    it.copy(
+                        homeCurrency = home,
+                        targetCurrency = if (it.targetCurrency.isEmpty() || it.targetCurrency == home) {
+                            defaultTarget(home)
+                        } else {
+                            it.targetCurrency
+                        },
+                    )
+                }
+                refresh(force = false)
+            }
         }
         viewModelScope.launch {
-            _uiState.map { it.targetCurrency }
+            homeCurrency
+                .flatMapLatest { home -> rateRepository.observeCurrencies(home).map { it - home } }
+                .catch { emit(emptyList()) }
+                .collect { codes -> _uiState.update { it.copy(currencies = codes) } }
+        }
+        viewModelScope.launch {
+            _uiState.map { it.homeCurrency to it.targetCurrency }
+                .filter { (home, target) -> home.isNotEmpty() && target.isNotEmpty() }
                 .distinctUntilChanged()
-                .flatMapLatest { code ->
+                .flatMapLatest { (home, target) ->
                     combine(
-                        rateRepository.observeRate(homeCurrency, code),
-                        rateRepository.observeHistory(homeCurrency, code),
+                        rateRepository.observeRate(home, target),
+                        rateRepository.observeHistory(home, target),
                         ::Pair,
                     )
                 }
@@ -124,7 +141,6 @@ class CurrencyViewModel(
                     }
                 }
         }
-        refresh(force = false)
     }
 
     /** Changes the currency being compared with the home currency. */
@@ -143,10 +159,11 @@ class CurrencyViewModel(
     fun onRefreshMessageShown() = _uiState.update { it.copy(refreshMessage = null) }
 
     private fun refresh(force: Boolean) {
-        if (_uiState.value.isRefreshing) return
+        val state = _uiState.value
+        if (state.isRefreshing || state.homeCurrency.isEmpty()) return
         _uiState.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
-            val outcome = rateRepository.refresh(homeCurrency, force)
+            val outcome = rateRepository.refresh(state.homeCurrency, force)
             _uiState.update {
                 it.copy(
                     isRefreshing = false,
@@ -167,7 +184,7 @@ class CurrencyViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
-                CurrencyViewModel(container.rateRepository, container.homeCurrency)
+                CurrencyViewModel(container.rateRepository, container.settingsRepository.homeCurrency)
             }
         }
     }

@@ -7,6 +7,9 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
+/** One row of [TransactionDao.observeCategoryTotals]. */
+data class CategoryTotal(val category: Category, val totalMinor: Long)
+
 /** Queries for the `transactions` table. Reads are Flows so the UI updates on every write. */
 @Dao
 interface TransactionDao {
@@ -17,6 +20,21 @@ interface TransactionDao {
             "ORDER BY date DESC, createdAt DESC",
     )
     fun observeBetween(start: LocalDate, end: LocalDate): Flow<List<TransactionEntity>>
+
+    /** Total home-currency spending per category for expenses dated between [start] and [end]. */
+    @Query(
+        "SELECT category, SUM(convertedAmountMinor) AS totalMinor FROM transactions " +
+            "WHERE date BETWEEN :start AND :end GROUP BY category",
+    )
+    fun observeCategoryTotals(start: LocalDate, end: LocalDate): Flow<List<CategoryTotal>>
+
+    /** Every stored expense; used when converting them all to a new home currency. */
+    @Query("SELECT * FROM transactions")
+    suspend fun getAll(): List<TransactionEntity>
+
+    /** Replaces several expenses at once. */
+    @Update
+    suspend fun updateAll(transactions: List<TransactionEntity>)
 
     /** One expense, or null once it has been deleted. */
     @Query("SELECT * FROM transactions WHERE id = :id")

@@ -6,6 +6,7 @@ import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionDao
 import com.jude.budgeteer.data.local.TransactionEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -21,9 +22,15 @@ class MissingRateException : Exception("No exchange rate for this currency")
  */
 class TransactionRepository(
     private val dao: TransactionDao,
-    private val homeCurrency: String,
+    /** Reads the current home currency; it can change in Settings. */
+    private val homeCurrency: suspend () -> String,
     private val now: () -> Instant = Instant::now,
 ) {
+    /** Home-currency spending per category in [month]; categories with none are absent. */
+    fun observeCategoryTotals(month: YearMonth): Flow<Map<Category, Long>> =
+        dao.observeCategoryTotals(month.atDay(1), month.atEndOfMonth())
+            .map { rows -> rows.associate { it.category to it.totalMinor } }
+
     /** Expenses dated within [month], newest first. */
     fun observeMonth(month: YearMonth): Flow<List<TransactionEntity>> =
         dao.observeBetween(month.atDay(1), month.atEndOfMonth())
@@ -43,7 +50,7 @@ class TransactionRepository(
         date: LocalDate,
         note: String?,
     ): Result<Long> {
-        val conversion = conversionFor(amountMinor, currencyCode, quote)
+        val conversion = conversionFor(amountMinor, currencyCode, quote, homeCurrency())
             ?: return Result.failure(MissingRateException())
         return databaseCall {
             dao.insert(
@@ -89,7 +96,8 @@ class TransactionRepository(
                 homeCurrency = existing.homeCurrencyCode,
             )
         } else {
-            conversionFor(amountMinor, currencyCode, quote) ?: return Result.failure(MissingRateException())
+            conversionFor(amountMinor, currencyCode, quote, homeCurrency())
+                ?: return Result.failure(MissingRateException())
         }
         return databaseCall {
             dao.update(
@@ -119,16 +127,17 @@ class TransactionRepository(
     )
 
     // Null when a foreign currency has no matching quote: the app never guesses a rate.
-    private fun conversionFor(amountMinor: Long, currencyCode: String, quote: RateQuote?): Conversion? {
-        if (currencyCode == homeCurrency) {
-            return Conversion(amountMinor, BigDecimal.ONE, null, homeCurrency)
+    // The base check also catches a quote from before the home currency was changed.
+    private fun conversionFor(amountMinor: Long, currencyCode: String, quote: RateQuote?, home: String): Conversion? {
+        if (currencyCode == home) {
+            return Conversion(amountMinor, BigDecimal.ONE, null, home)
         }
-        if (quote == null || quote.baseCode != homeCurrency || quote.currencyCode != currencyCode) return null
+        if (quote == null || quote.baseCode != home || quote.currencyCode != currencyCode) return null
         return Conversion(
-            amountMinor = convertToHome(amountMinor, currencyCode, homeCurrency, quote.rate),
+            amountMinor = convertToHome(amountMinor, currencyCode, home, quote.rate),
             rate = quote.rate,
             ratesFrom = quote.ratesFrom,
-            homeCurrency = homeCurrency,
+            homeCurrency = home,
         )
     }
 
