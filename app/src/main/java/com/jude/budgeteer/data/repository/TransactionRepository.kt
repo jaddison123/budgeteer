@@ -35,6 +35,9 @@ class TransactionRepository(
     fun observeMonth(month: YearMonth): Flow<List<TransactionEntity>> =
         dao.observeBetween(month.atDay(1), month.atEndOfMonth())
 
+    /** Total home-currency spending on expenses dated between [start] and [end] inclusive. */
+    suspend fun totalBetween(start: LocalDate, end: LocalDate): Long = dao.totalBetween(start, end)
+
     /** One expense, or null if it does not exist (for example, after deletion). */
     fun observe(id: Long): Flow<TransactionEntity?> = dao.observeById(id)
 

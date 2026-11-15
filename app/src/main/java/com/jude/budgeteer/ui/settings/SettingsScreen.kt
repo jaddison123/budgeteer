@@ -1,5 +1,12 @@
 package com.jude.budgeteer.ui.settings
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings as SystemSettings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -32,10 +41,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.BuildConfig
@@ -49,11 +62,38 @@ import com.jude.budgeteer.ui.currency.currencyName
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
 import com.jude.budgeteer.ui.transactions.labelRes
+import com.jude.budgeteer.work.hasNotificationPermission
+import com.jude.budgeteer.work.notificationsAllowed
 
 /** Settings tab: connects [SettingsViewModel] to [SettingsContent]. */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // After a refusal, Android only shows its prompt again while this returns true.
+        // The permission (and so this check) only exists from Android 13.
+        val canAskAgain = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (
+            activity != null &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+            )
+        viewModel.onPermissionResult(granted, canAskAgain)
+    }
+    LaunchedEffect(state.requestPermission) {
+        if (!state.requestPermission) return@LaunchedEffect
+        viewModel.onPermissionRequestLaunched()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.onPermissionResult(granted = true, canAskAgain = true)
+        }
+    }
+    // Re-checked on every resume because the user may have just come back from system settings.
+    LifecycleResumeEffect(Unit) {
+        viewModel.onNotificationAvailabilityChecked(notificationsAllowed(context))
+        onPauseOrDispose { }
+    }
     SettingsContent(
         state = state,
         actions = SettingsActions(
@@ -67,6 +107,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
             onDialogRemove = viewModel::onDialogRemove,
             onDialogDismiss = viewModel::onDialogDismiss,
             onMessageShown = viewModel::onMessageShown,
+            onNotificationToggle = { kind, enabled ->
+                viewModel.onNotificationToggle(kind, enabled, hasNotificationPermission(context))
+            },
+            onOpenNotificationSettings = {
+                context.startActivity(
+                    Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            },
         ),
     )
 }
@@ -83,6 +132,8 @@ data class SettingsActions(
     val onDialogRemove: () -> Unit,
     val onDialogDismiss: () -> Unit,
     val onMessageShown: () -> Unit,
+    val onNotificationToggle: (NotificationKind, Boolean) -> Unit,
+    val onOpenNotificationSettings: () -> Unit,
 )
 
 /** Stateless Settings layout: money settings, category limits and About. */
@@ -192,6 +243,22 @@ fun SettingsContent(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
+            SectionHeader(R.string.settings_section_notifications)
+            SwitchRow(
+                title = R.string.setting_budget_alerts,
+                description = R.string.setting_budget_alerts_help,
+                checked = settings.budgetAlertsEnabled,
+                onCheckedChange = { actions.onNotificationToggle(NotificationKind.BUDGET_ALERTS, it) },
+            )
+            SwitchRow(
+                title = R.string.setting_weekly_summary,
+                description = R.string.setting_weekly_summary_help,
+                checked = settings.weeklySummaryEnabled,
+                onCheckedChange = { actions.onNotificationToggle(NotificationKind.WEEKLY_SUMMARY, it) },
+            )
+            NotificationWarning(state, actions.onOpenNotificationSettings)
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_about)
             Column(
                 modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
@@ -238,6 +305,43 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
         trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
         modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+/** A whole row that toggles, so the label is part of the touch target and read with the switch. */
+@Composable
+private fun SwitchRow(
+    @StringRes title: Int,
+    @StringRes description: Int,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(description)) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+    )
+}
+
+/** Explains why notifications won't appear, with a way to fix it when only system settings can. */
+@Composable
+private fun NotificationWarning(state: SettingsUiState, onOpenSettings: () -> Unit) {
+    val message = when {
+        state.permissionDenial == PermissionDenial.CAN_ASK_AGAIN -> R.string.notif_permission_denied
+        state.permissionDenial == PermissionDenial.BLOCKED -> R.string.notif_permission_blocked
+        state.showBlockedWarning -> R.string.notif_system_blocked
+        else -> return
+    }
+    Column(modifier = Modifier.padding(horizontal = Spacing.medium)) {
+        Text(
+            text = stringResource(message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        if (state.permissionDenial != PermissionDenial.CAN_ASK_AGAIN) {
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.action_open_settings)) }
+        }
+    }
 }
 
 @Composable
@@ -299,6 +403,7 @@ private fun SettingsContentPreview() {
                 onHomeCurrencySelected = {}, onHomeCurrencyConfirm = {}, onHomeCurrencyDismiss = {},
                 onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
                 onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
+                onNotificationToggle = { _, _ -> }, onOpenNotificationSettings = {},
             ),
         )
     }

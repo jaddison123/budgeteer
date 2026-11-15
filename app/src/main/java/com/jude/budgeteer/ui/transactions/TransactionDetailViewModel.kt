@@ -57,6 +57,8 @@ class TransactionDetailViewModel(
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
     homeCurrency: Flow<String>,
+    /** Called after edits are saved; the app uses it to check budgets for alerts. */
+    private val onExpenseSaved: () -> Unit = {},
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
@@ -249,6 +251,7 @@ class TransactionDetailViewModel(
                 date = edits.date,
                 note = edits.note,
             )
+            if (result.isSuccess) onExpenseSaved()
             _uiState.update {
                 if (result.isSuccess) {
                     it.copy(isSaving = false, editForm = null)
@@ -276,6 +279,7 @@ class TransactionDetailViewModel(
                     transactionRepository = container.transactionRepository,
                     rateRepository = container.rateRepository,
                     homeCurrency = container.settingsRepository.homeCurrency,
+                    onExpenseSaved = container.workScheduler::checkBudgetsSoon,
                 )
             }
         }

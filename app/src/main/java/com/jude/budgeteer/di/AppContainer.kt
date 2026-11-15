@@ -10,6 +10,7 @@ import com.jude.budgeteer.data.remote.ExchangeRateApi
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
+import com.jude.budgeteer.work.WorkScheduler
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -67,6 +68,9 @@ class AppContainer(context: Context) {
             homeCurrency = { settingsRepository.homeCurrency.first() },
         )
     }
+
+    /** Daily sync, budget checks and the weekly summary. */
+    val workScheduler: WorkScheduler by lazy { WorkScheduler(appContext) }
 
     private companion object {
         const val TIMEOUT_SECONDS = 15L

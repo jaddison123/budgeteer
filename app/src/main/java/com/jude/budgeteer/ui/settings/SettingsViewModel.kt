@@ -55,6 +55,18 @@ data class SettingsMessage(
     @param:StringRes val detail: Int? = null,
 )
 
+/** The two kinds of notification the user can turn on. */
+enum class NotificationKind { BUDGET_ALERTS, WEEKLY_SUMMARY }
+
+/** Why a notification switch could not be turned on. */
+enum class PermissionDenial {
+    /** Refused, but Android will ask again next time. */
+    CAN_ASK_AGAIN,
+
+    /** Refused permanently; only system settings can change it now. */
+    BLOCKED,
+}
+
 /** Everything the Settings screen shows. */
 data class SettingsUiState(
     val isLoading: Boolean = true,
@@ -66,7 +78,19 @@ data class SettingsUiState(
     /** The currency being switched to while the conversion runs. */
     val changingTo: String? = null,
     val message: SettingsMessage? = null,
+    /** Set when the screen should show the system permission prompt; cleared once shown. */
+    val requestPermission: Boolean = false,
+    /** Which switch the pending permission request is for. */
+    val pendingPermissionFor: NotificationKind? = null,
+    val permissionDenial: PermissionDenial? = null,
+    /** True when notifications are switched off for the app in system settings. */
+    val notificationsBlocked: Boolean = false,
 ) {
+    /** True when a switch is on but the user won't actually see anything. */
+    val showBlockedWarning: Boolean
+        get() = notificationsBlocked && permissionDenial == null &&
+            (settings.budgetAlertsEnabled || settings.weeklySummaryEnabled)
+
     /** Sum of all category limits, for the "more than your budget" note. */
     val limitsTotalMinor: Long get() = settings.categoryLimits.values.sum()
 }
@@ -76,6 +100,10 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     rateRepository: RateRepository,
+    /** Starts or stops the weekly summary job. */
+    private val scheduleWeeklySummary: (Boolean) -> Unit = {},
+    /** Runs a budget check now, so turning alerts on reports anything already due. */
+    private val checkBudgetsNow: () -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -161,6 +189,64 @@ class SettingsViewModel(
     /** Called after the screen has shown [SettingsUiState.message]. */
     fun onMessageShown() = _uiState.update { it.copy(message = null) }
 
+    /**
+     * A notification switch was flipped. Turning one on is the moment the permission is
+     * needed, so if it isn't granted yet the screen is asked to request it first.
+     */
+    fun onNotificationToggle(kind: NotificationKind, enabled: Boolean, hasPermission: Boolean) {
+        when {
+            !enabled -> setNotificationEnabled(kind, false)
+            hasPermission -> setNotificationEnabled(kind, true)
+            else -> _uiState.update {
+                it.copy(requestPermission = true, pendingPermissionFor = kind, permissionDenial = null)
+            }
+        }
+    }
+
+    /** The screen has launched the permission prompt. */
+    fun onPermissionRequestLaunched() = _uiState.update { it.copy(requestPermission = false) }
+
+    /**
+     * Result of the permission prompt. [canAskAgain] is false when Android will no longer
+     * show the prompt, in which case the user is pointed to system settings instead.
+     */
+    fun onPermissionResult(granted: Boolean, canAskAgain: Boolean) {
+        val kind = _uiState.value.pendingPermissionFor
+        _uiState.update {
+            it.copy(
+                pendingPermissionFor = null,
+                permissionDenial = when {
+                    granted -> null
+                    canAskAgain -> PermissionDenial.CAN_ASK_AGAIN
+                    else -> PermissionDenial.BLOCKED
+                },
+            )
+        }
+        if (granted && kind != null) setNotificationEnabled(kind, true)
+    }
+
+    /** Called whenever the screen resumes, since the user may have changed system settings. */
+    fun onNotificationAvailabilityChecked(allowed: Boolean) = _uiState.update {
+        it.copy(notificationsBlocked = !allowed, permissionDenial = if (allowed) null else it.permissionDenial)
+    }
+
+    private fun setNotificationEnabled(kind: NotificationKind, enabled: Boolean) {
+        viewModelScope.launch {
+            val result = when (kind) {
+                NotificationKind.BUDGET_ALERTS -> settingsRepository.setBudgetAlertsEnabled(enabled)
+                NotificationKind.WEEKLY_SUMMARY -> settingsRepository.setWeeklySummaryEnabled(enabled)
+            }
+            if (result.isFailure) {
+                _uiState.update { it.copy(message = SettingsMessage(R.string.error_settings_save)) }
+                return@launch
+            }
+            when (kind) {
+                NotificationKind.BUDGET_ALERTS -> if (enabled) checkBudgetsNow()
+                NotificationKind.WEEKLY_SUMMARY -> scheduleWeeklySummary(enabled)
+            }
+        }
+    }
+
     private fun openDialog(target: BudgetTarget, currentMinor: Long?) {
         val currency = _uiState.value.settings.homeCurrency
         _uiState.update {
@@ -195,7 +281,12 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
-                SettingsViewModel(container.settingsRepository, container.rateRepository)
+                SettingsViewModel(
+                    settingsRepository = container.settingsRepository,
+                    rateRepository = container.rateRepository,
+                    scheduleWeeklySummary = container.workScheduler::setWeeklySummary,
+                    checkBudgetsNow = container.workScheduler::checkBudgetsSoon,
+                )
             }
         }
     }

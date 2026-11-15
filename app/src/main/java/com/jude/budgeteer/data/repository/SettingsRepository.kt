@@ -4,10 +4,12 @@ import android.database.SQLException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
 import com.jude.budgeteer.data.convertToHome
 import com.jude.budgeteer.data.isSupportedCurrency
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.math.BigDecimal
+import java.time.YearMonth
 
 /** The user's budget settings. All amounts are minor units of [homeCurrency]. */
 data class Settings(
@@ -29,6 +32,9 @@ data class Settings(
     val monthlyBudgetMinor: Long? = null,
     /** Only categories with a limit appear here. */
     val categoryLimits: Map<Category, Long> = emptyMap(),
+    /** Off until the user turns them on, which is when notification permission is requested. */
+    val budgetAlertsEnabled: Boolean = false,
+    val weeklySummaryEnabled: Boolean = false,
 ) {
     companion object {
         /** Used until the user picks another; the app was written for UK students. */
@@ -80,6 +86,29 @@ class SettingsRepository(
         require(minor == null || minor > 0) { "Limit must be positive" }
         val key = limitKey(category)
         return edit { prefs -> if (minor == null) prefs.remove(key) else prefs[key] = minor }
+    }
+
+    /** Turns budget alert notifications on or off. */
+    suspend fun setBudgetAlertsEnabled(enabled: Boolean): Result<Unit> = edit { it[BUDGET_ALERTS] = enabled }
+
+    /** Turns the weekly summary notification on or off. */
+    suspend fun setWeeklySummaryEnabled(enabled: Boolean): Result<Unit> = edit { it[WEEKLY_SUMMARY] = enabled }
+
+    /** Keys of budget alerts already sent (see [com.jude.budgeteer.data.alertKey]). */
+    suspend fun sentAlerts(): Set<String> =
+        try {
+            dataStore.data.first()[SENT_ALERTS].orEmpty()
+        } catch (e: IOException) {
+            emptySet()
+        }
+
+    /**
+     * Remembers that alerts with [keys] were sent in [month]. Keys from earlier months are
+     * dropped at the same time, so the set never grows beyond one month's worth.
+     */
+    suspend fun recordSentAlerts(keys: Set<String>, month: YearMonth): Result<Unit> = edit { prefs ->
+        val thisMonth = prefs[SENT_ALERTS].orEmpty().filter { it.startsWith("$month:") }
+        prefs[SENT_ALERTS] = (thisMonth + keys).toSet()
     }
 
     /**
@@ -142,6 +171,9 @@ class SettingsRepository(
     internal companion object {
         val HOME_CURRENCY = stringPreferencesKey("home_currency")
         val MONTHLY_BUDGET = longPreferencesKey("monthly_budget_minor")
+        val BUDGET_ALERTS = booleanPreferencesKey("budget_alerts_enabled")
+        val WEEKLY_SUMMARY = booleanPreferencesKey("weekly_summary_enabled")
+        val SENT_ALERTS = stringSetPreferencesKey("sent_alerts")
 
         fun limitKey(category: Category) = longPreferencesKey("limit_minor_${category.name}")
     }
@@ -158,6 +190,8 @@ internal fun settingsFrom(prefs: Preferences): Settings =
                 prefs[SettingsRepository.limitKey(category)]?.takeIf { it > 0 }?.let { category to it }
             }
             .toMap(),
+        budgetAlertsEnabled = prefs[SettingsRepository.BUDGET_ALERTS] ?: false,
+        weeklySummaryEnabled = prefs[SettingsRepository.WEEKLY_SUMMARY] ?: false,
     )
 
 /**

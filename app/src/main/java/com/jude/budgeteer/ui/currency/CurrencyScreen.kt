@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -248,8 +249,9 @@ private fun RateHistoryChart(history: List<RateQuote>) {
     val high = rates.max()
     val first = history.first()
     val last = history.last()
-    val description = stringResource(
-        R.string.history_description,
+    val description = pluralStringResource(
+        R.plurals.history_description,
+        history.size,
         history.size,
         formatRate(first.rate),
         formatRate(last.rate),
