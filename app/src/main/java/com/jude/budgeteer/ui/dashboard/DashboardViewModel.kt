@@ -12,10 +12,13 @@ import com.jude.budgeteer.data.BudgetSummary
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import com.jude.budgeteer.data.summarise
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.YearMonth
@@ -30,33 +33,39 @@ data class DashboardUiState(
 )
 
 /** This month's spending against the budget and category limits. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModel(
     transactionRepository: TransactionRepository,
     settingsRepository: SettingsRepository,
-    today: () -> LocalDate = LocalDate::now,
+    private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
-    private val month = YearMonth.from(today())
+    private val month = MutableStateFlow(YearMonth.from(today()))
 
-    /** Current screen state; recalculated whenever an expense or a setting changes. */
+    /** Current screen state; recalculated whenever an expense, a setting or the month changes. */
     val uiState: StateFlow<DashboardUiState> =
-        combine(
-            settingsRepository.settings,
-            transactionRepository.observeCategoryTotals(month),
-        ) { settings, totals ->
-            DashboardUiState(
-                month = month,
-                isLoading = false,
-                homeCurrency = settings.homeCurrency,
-                summary = summarise(totals, settings.monthlyBudgetMinor, settings.categoryLimits),
-            )
-        }
-            .catch { emit(DashboardUiState(month, isLoading = false, errorMessage = R.string.error_load_dashboard)) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = DashboardUiState(month),
-            )
+        month.flatMapLatest { month ->
+            combine(
+                settingsRepository.settings,
+                transactionRepository.observeCategoryTotals(month),
+            ) { settings, totals ->
+                DashboardUiState(
+                    month = month,
+                    isLoading = false,
+                    homeCurrency = settings.homeCurrency,
+                    summary = summarise(totals, settings.monthlyBudgetMinor, settings.categoryLimits),
+                )
+            }.catch { emit(DashboardUiState(month, isLoading = false, errorMessage = R.string.error_load_dashboard)) }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = DashboardUiState(month.value),
+        )
+
+    /** Called when the screen resumes, so a dashboard left open overnight moves to the new month. */
+    fun onResume() {
+        month.value = YearMonth.from(today())
+    }
 
     companion object {
         /** Builds the ViewModel with the shared repositories from the app container. */

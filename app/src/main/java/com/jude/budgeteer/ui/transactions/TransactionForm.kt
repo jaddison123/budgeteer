@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -31,11 +32,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.ParsedAmount
 import com.jude.budgeteer.data.convertToHome
@@ -59,6 +63,9 @@ import java.time.format.FormatStyle
 
 /** Longest note accepted; enough for "Train to Leeds for interview" without becoming a diary. */
 const val NOTE_MAX_LENGTH = 200
+
+/** Window height below which the date picker's calendar grid doesn't fit. */
+private val CALENDAR_MIN_HEIGHT = 560.dp
 
 /** Upper limit in major units; anything above this is almost certainly a typing mistake. */
 private val MAX_AMOUNT = BigDecimal(1_000_000)
@@ -399,8 +406,13 @@ private fun TransactionDatePickerDialog(
     // The Material date picker works in UTC milliseconds at midnight, so dates are converted
     // at UTC to avoid shifting a day in time zones behind or ahead of it.
     val todayMillis = today.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+    // The calendar grid is taller than a phone in landscape, so short screens start in the
+    // compact text-entry mode; the picker's own toggle still switches to the calendar.
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val shortScreen = windowHeight < CALENDAR_MIN_HEIGHT
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+        initialDisplayMode = if (shortScreen) DisplayMode.Input else DisplayMode.Picker,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
             override fun isSelectableYear(year: Int) = year <= today.year

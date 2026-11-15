@@ -3,11 +3,9 @@ package com.jude.budgeteer.ui.transactions
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.navigation.toRoute
 import com.jude.budgeteer.BudgeteerApplication
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.formatAmountForInput
@@ -16,7 +14,6 @@ import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
-import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,9 +138,15 @@ class TransactionDetailViewModel(
     /** Switches currency; a new foreign currency triggers a rate check. */
     fun onCurrencyChange(code: String) {
         if (code == _uiState.value.editForm?.currencyCode) return
-        updateForm { it.copy(currencyCode = code, errors = it.errors.copy(amount = null, currency = null)) }
-        // Drop the previous currency's rate at once; the observer supplies the new one.
-        _uiState.update { it.withQuote(null) }
+        // One update for both, so the rate observer's new value can't be overwritten by a
+        // second update afterwards. withQuote(null) keeps the stored rate if the user has
+        // switched back to the expense's original currency.
+        _uiState.update { state ->
+            val form = state.editForm ?: return@update state
+            state.copy(
+                editForm = form.copy(currencyCode = code, errors = form.errors.copy(amount = null, currency = null)),
+            ).withQuote(null)
+        }
         val original = _uiState.value.transaction?.currencyCode
         if (code != home && code != original) fetchRates()
     }
@@ -269,13 +272,12 @@ class TransactionDetailViewModel(
         _uiState.update { it.copy(conversion = change(it.conversion)) }
 
     companion object {
-        /** Builds the ViewModel for the expense id in the navigation route. */
-        val Factory = viewModelFactory {
+        /** Builds the ViewModel for one expense; each id gets its own instance. */
+        fun factory(transactionId: Long) = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
-                val route = createSavedStateHandle().toRoute<TransactionDetailRoute>()
                 TransactionDetailViewModel(
-                    transactionId = route.transactionId,
+                    transactionId = transactionId,
                     transactionRepository = container.transactionRepository,
                     rateRepository = container.rateRepository,
                     homeCurrency = container.settingsRepository.homeCurrency,

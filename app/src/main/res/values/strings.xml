@@ -45,6 +45,7 @@
     <!-- Transactions list -->
     <string name="transactions_add">Add expense</string>
     <string name="filter_all">All</string>
+    <string name="transactions_select_hint">Select an expense to see its details.</string>
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="transactions_empty">No expenses in %1$s.</string>

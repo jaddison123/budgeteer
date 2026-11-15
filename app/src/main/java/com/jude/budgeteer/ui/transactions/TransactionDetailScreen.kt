@@ -48,11 +48,21 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** Expense detail screen: connects [TransactionDetailViewModel] to [TransactionDetailContent]. */
+/**
+ * Expense detail: connects [TransactionDetailViewModel] to [TransactionDetailContent]. Shown
+ * full screen on narrow layouts and as the right-hand pane on wide ones. The ViewModel is
+ * keyed by [transactionId], so an edit in progress survives rotation in either layout.
+ */
 @Composable
 fun TransactionDetailScreen(
+    transactionId: Long,
     onNavigateUp: () -> Unit,
-    viewModel: TransactionDetailViewModel = viewModel(factory = TransactionDetailViewModel.Factory),
+    modifier: Modifier = Modifier,
+    showUpButton: Boolean = true,
+    viewModel: TransactionDetailViewModel = viewModel(
+        key = "detail-$transactionId",
+        factory = TransactionDetailViewModel.factory(transactionId),
+    ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -62,6 +72,8 @@ fun TransactionDetailScreen(
 
     TransactionDetailContent(
         state = state,
+        showUpButton = showUpButton,
+        modifier = modifier,
         actions = TransactionDetailActions(
             onNavigateUp = onNavigateUp,
             onEditClick = viewModel::onEditClick,
@@ -111,6 +123,8 @@ fun TransactionDetailContent(
     state: TransactionDetailUiState,
     actions: TransactionDetailActions,
     modifier: Modifier = Modifier,
+    /** False in the two-pane layout, where the list is already visible beside the detail. */
+    showUpButton: Boolean = true,
 ) {
     val isEditing = state.editForm != null
     // In edit mode, system Back cancels the edit instead of leaving the screen.
@@ -141,7 +155,7 @@ fun TransactionDetailContent(
                         IconButton(onClick = actions.onCancelEdit) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel_edit))
                         }
-                    } else {
+                    } else if (showUpButton) {
                         UpButton(onClick = actions.onNavigateUp)
                     }
                 },

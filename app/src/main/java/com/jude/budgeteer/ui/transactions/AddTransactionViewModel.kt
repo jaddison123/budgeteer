@@ -108,9 +108,15 @@ class AddTransactionViewModel(
      */
     fun onCurrencyChange(code: String) {
         if (code == _uiState.value.form.currencyCode) return
-        updateForm { it.copy(currencyCode = code, errors = it.errors.copy(amount = null, currency = null)) }
-        // Drop the previous currency's rate at once; the observer supplies the new one.
-        updateConversion { it.copy(quote = null) }
+        // One update for both: the old rate is dropped in the same step as the currency
+        // changes, so the rate observer (which reacts to that change) can't have its new
+        // value overwritten by a second update afterwards.
+        _uiState.update {
+            it.copy(
+                form = it.form.copy(currencyCode = code, errors = it.form.errors.copy(amount = null, currency = null)),
+                conversion = it.conversion.copy(quote = null),
+            )
+        }
         if (code != home) fetchRates()
     }
 
