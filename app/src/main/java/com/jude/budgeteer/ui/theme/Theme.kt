@@ -1,57 +1,67 @@
 package com.jude.budgeteer.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+// Secondary and tertiary roles are set to neutrals on purpose: Material's defaults would
+// introduce extra hues, and the design calls for a single accent colour.
+private val LightColors = lightColorScheme(
+    primary = AccentLight,
+    onPrimary = OnAccentLight,
+    primaryContainer = AccentContainerLight,
+    onPrimaryContainer = OnAccentContainerLight,
+    secondary = NeutralOnSurfaceVariantLight,
+    onSecondary = OnAccentLight,
+    secondaryContainer = NeutralSurfaceVariantLight,
+    onSecondaryContainer = NeutralOnSurfaceLight,
+    tertiary = NeutralOnSurfaceVariantLight,
+    onTertiary = OnAccentLight,
+    background = NeutralBackgroundLight,
+    onBackground = NeutralOnSurfaceLight,
+    surface = NeutralBackgroundLight,
+    onSurface = NeutralOnSurfaceLight,
+    surfaceVariant = NeutralSurfaceVariantLight,
+    onSurfaceVariant = NeutralOnSurfaceVariantLight,
+    outline = NeutralOutlineLight,
+    error = ErrorLight,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val DarkColors = darkColorScheme(
+    primary = AccentDark,
+    onPrimary = OnAccentDark,
+    primaryContainer = AccentContainerDark,
+    onPrimaryContainer = OnAccentContainerDark,
+    secondary = NeutralOnSurfaceVariantDark,
+    onSecondary = NeutralBackgroundDark,
+    secondaryContainer = NeutralSurfaceVariantDark,
+    onSecondaryContainer = NeutralOnSurfaceDark,
+    tertiary = NeutralOnSurfaceVariantDark,
+    onTertiary = NeutralBackgroundDark,
+    background = NeutralBackgroundDark,
+    onBackground = NeutralOnSurfaceDark,
+    surface = NeutralBackgroundDark,
+    onSurface = NeutralOnSurfaceDark,
+    surfaceVariant = NeutralSurfaceVariantDark,
+    onSurfaceVariant = NeutralOnSurfaceVariantDark,
+    outline = NeutralOutlineDark,
+    error = ErrorDark,
 )
 
+/**
+ * App-wide Material 3 theme. Dynamic (wallpaper) colour is deliberately not used so the
+ * app looks the same on every device and keeps its single accent colour.
+ */
 @Composable
 fun BudgeteerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = Typography,
-        content = content
+        content = content,
     )
 }

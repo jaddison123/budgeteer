@@ -1,3 +1,29 @@
 <resources>
-    <string name="app_name">budgeteer</string>
+    <string name="app_name">Budgeteer</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_transactions">Transactions</string>
+    <string name="nav_currency">Currency</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Shared actions -->
+    <string name="action_navigate_up">Back</string>
+
+    <!-- Screen titles -->
+    <string name="title_dashboard">This month</string>
+    <string name="title_transactions">Transactions</string>
+    <string name="title_add_transaction">Add expense</string>
+    <string name="title_transaction_detail">Expense</string>
+    <string name="title_currency">Currency</string>
+    <string name="title_settings">Settings</string>
+
+    <!-- Interim screen text, replaced as each screen is built in later milestones -->
+    <string name="dashboard_not_ready">Spending against your budget will appear here.</string>
+    <string name="transactions_not_ready">Expenses you add will be listed here.</string>
+    <string name="transactions_add">Add expense</string>
+    <string name="add_transaction_not_ready">The expense form is not available yet.</string>
+    <string name="transaction_detail_not_ready">Details for expense %1$d are not available yet.</string>
+    <string name="currency_not_ready">Exchange rates and conversion will appear here.</string>
+    <string name="settings_not_ready">Home currency, budget and notification settings will appear here.</string>
 </resources>
