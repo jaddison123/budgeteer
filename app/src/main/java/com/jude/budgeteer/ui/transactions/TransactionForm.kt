@@ -19,6 +19,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -37,9 +38,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.ParsedAmount
+import com.jude.budgeteer.data.convertToHome
+import com.jude.budgeteer.data.formatAmount
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.parseAmount
+import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.toMajorUnits
+import com.jude.budgeteer.ui.currency.CurrencyField
+import com.jude.budgeteer.ui.currency.isStale
+import com.jude.budgeteer.ui.currency.rateLine
+import com.jude.budgeteer.ui.currency.ratesFromText
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
 import java.math.BigDecimal
@@ -75,6 +83,7 @@ val Category.labelRes: Int
  */
 data class TransactionFormState(
     val amountText: String = "",
+    val currencyCode: String,
     val category: Category? = null,
     val date: LocalDate,
     val note: String = "",
@@ -85,16 +94,18 @@ data class TransactionFormState(
 /** One optional message per field; null means the field is fine. */
 data class TransactionFormErrors(
     @param:StringRes val amount: Int? = null,
+    @param:StringRes val currency: Int? = null,
     @param:StringRes val category: Int? = null,
     @param:StringRes val date: Int? = null,
 ) {
     /** True when no field has an error. */
-    val isEmpty: Boolean get() = amount == null && category == null && date == null
+    val isEmpty: Boolean get() = amount == null && currency == null && category == null && date == null
 }
 
 /** A form that passed validation, ready to be saved. */
 data class ValidTransaction(
     val amountMinor: Long,
+    val currencyCode: String,
     val category: Category,
     val date: LocalDate,
     val note: String?,
@@ -111,9 +122,11 @@ sealed interface FormValidation {
 
 /**
  * Checks every field and reports all problems at once, so the user can fix them in one pass.
- * [today] is passed in so the future-date rule can be tested.
+ * [today] is passed in so the future-date rule can be tested. [hasRate] is false when the
+ * chosen currency needs conversion but no rate has ever been downloaded for it; saving is
+ * then refused rather than guessing a rate.
  */
-fun TransactionFormState.validate(currencyCode: String, today: LocalDate): FormValidation {
+fun TransactionFormState.validate(today: LocalDate, hasRate: Boolean): FormValidation {
     val parsed = parseAmount(amountText, currencyCode)
     val amountError = when {
         amountText.isBlank() -> R.string.error_amount_required
@@ -125,6 +138,7 @@ fun TransactionFormState.validate(currencyCode: String, today: LocalDate): FormV
     }
     val errors = TransactionFormErrors(
         amount = amountError,
+        currency = if (hasRate) null else R.string.error_rate_missing,
         category = if (category == null) R.string.error_category_required else null,
         date = if (date.isAfter(today)) R.string.error_date_future else null,
     )
@@ -134,6 +148,7 @@ fun TransactionFormState.validate(currencyCode: String, today: LocalDate): FormV
     return FormValidation.Valid(
         ValidTransaction(
             amountMinor = parsed.minor,
+            currencyCode = currencyCode,
             category = category,
             date = date,
             note = sanitiseNote(note),
@@ -156,9 +171,10 @@ fun sanitiseNote(raw: String): String? =
 @Composable
 fun TransactionFormFields(
     form: TransactionFormState,
-    currencyCode: String,
+    conversion: ConversionState,
     isSaving: Boolean,
     onAmountChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit,
     onCategoryChange: (Category) -> Unit,
     onDateClick: () -> Unit,
     onDateSelected: (LocalDate) -> Unit,
@@ -176,7 +192,7 @@ fun TransactionFormFields(
             value = form.amountText,
             onValueChange = onAmountChange,
             label = { Text(stringResource(R.string.field_amount)) },
-            suffix = { Text(currencyCode) },
+            suffix = { Text(form.currencyCode) },
             isError = form.errors.amount != null,
             supportingText = form.errors.amount?.let { { Text(stringResource(it)) } },
             singleLine = true,
@@ -186,6 +202,17 @@ fun TransactionFormFields(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+
+        CurrencyField(
+            selected = form.currencyCode,
+            currencies = conversion.currencies,
+            onSelect = onCurrencyChange,
+            label = stringResource(R.string.field_currency),
+            errorRes = form.errors.currency,
+        )
+        if (form.currencyCode != conversion.homeCurrency) {
+            ConversionPreview(form = form, conversion = conversion, today = today)
+        }
 
         CategoryField(
             selected = form.category,
@@ -242,6 +269,72 @@ fun TransactionFormFields(
             today = today,
             onDateSelected = onDateSelected,
             onDismiss = onDatePickerDismiss,
+        )
+    }
+}
+
+/**
+ * What the form needs to know about currencies: the choices, the home currency, and the rate
+ * for the selected currency (null if none has ever been downloaded).
+ */
+data class ConversionState(
+    val homeCurrency: String,
+    val currencies: List<String>,
+    val quote: RateQuote? = null,
+    val isFetchingRate: Boolean = false,
+)
+
+/**
+ * Live home-currency value of the amount being typed, the rate behind it and its age, or an
+ * explanation when no rate exists. Uses the same conversion as saving, so the preview and
+ * the stored amount always agree.
+ */
+@Composable
+private fun ConversionPreview(form: TransactionFormState, conversion: ConversionState, today: LocalDate) {
+    val quote = conversion.quote
+    if (quote == null) {
+        Text(
+            text = if (conversion.isFetchingRate) {
+                stringResource(R.string.rate_fetching)
+            } else {
+                stringResource(R.string.rate_missing_explained, form.currencyCode)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (conversion.isFetchingRate) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.error
+            },
+        )
+        return
+    }
+    val parsed = parseAmount(form.amountText, form.currencyCode)
+    Column {
+        if (parsed is ParsedAmount.Valid) {
+            val converted = convertToHome(parsed.minor, form.currencyCode, conversion.homeCurrency, quote.rate)
+            Text(
+                text = stringResource(R.string.conversion_preview, formatAmount(converted, conversion.homeCurrency)),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        Text(
+            text = rateLine(quote),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            // A quote without checkedAt is the rate saved with the expense being edited.
+            text = if (quote.checkedAt == null) {
+                stringResource(R.string.rate_original_kept)
+            } else {
+                ratesFromText(quote.ratesFrom, today)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (quote.checkedAt != null && isStale(quote.ratesFrom, today)) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
     }
 }
@@ -328,12 +421,24 @@ private fun TransactionFormFieldsPreview() {
         TransactionFormFields(
             form = TransactionFormState(
                 amountText = "12.5",
+                currencyCode = "USD",
                 date = LocalDate.of(2026, 11, 9),
                 errors = TransactionFormErrors(category = R.string.error_category_required),
             ),
-            currencyCode = "GBP",
+            conversion = ConversionState(
+                homeCurrency = "GBP",
+                currencies = listOf("EUR", "GBP", "USD"),
+                quote = RateQuote(
+                    baseCode = "GBP",
+                    currencyCode = "USD",
+                    rate = BigDecimal("1.322067"),
+                    ratesFrom = Instant.parse("2026-11-13T00:02:32Z"),
+                    checkedAt = Instant.parse("2026-11-15T09:00:00Z"),
+                ),
+            ),
             isSaving = false,
             onAmountChange = {},
+            onCurrencyChange = {},
             onCategoryChange = {},
             onDateClick = {},
             onDateSelected = {},

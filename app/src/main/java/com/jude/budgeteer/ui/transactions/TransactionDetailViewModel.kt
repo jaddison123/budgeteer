@@ -1,7 +1,6 @@
 package com.jude.budgeteer.ui.transactions
 
 import androidx.annotation.StringRes
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
@@ -14,12 +13,19 @@ import com.jude.budgeteer.R
 import com.jude.budgeteer.data.formatAmountForInput
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
+import com.jude.budgeteer.data.repository.RateQuote
+import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -27,6 +33,7 @@ import java.time.LocalDate
 /** Everything the expense detail screen shows, in view or edit mode. */
 data class TransactionDetailUiState(
     val today: LocalDate,
+    val conversion: ConversionState,
     val isLoading: Boolean = true,
     val transaction: TransactionEntity? = null,
     /** True when no expense has this id (for example, it was deleted elsewhere). */
@@ -43,20 +50,28 @@ data class TransactionDetailUiState(
 )
 
 /** Loads one expense and handles editing and deleting it. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class TransactionDetailViewModel(
     private val transactionId: Long,
-    private val repository: TransactionRepository,
+    private val transactionRepository: TransactionRepository,
+    private val rateRepository: RateRepository,
+    private val homeCurrency: String,
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TransactionDetailUiState(today = today()))
+    private val _uiState = MutableStateFlow(
+        TransactionDetailUiState(
+            today = today(),
+            conversion = ConversionState(homeCurrency = homeCurrency, currencies = listOf(homeCurrency)),
+        ),
+    )
 
     /** Current screen state. */
     val uiState: StateFlow<TransactionDetailUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            repository.observe(transactionId)
+            transactionRepository.observe(transactionId)
                 .catch {
                     _uiState.update { it.copy(isLoading = false, loadError = R.string.error_load_transaction) }
                 }
@@ -71,6 +86,21 @@ class TransactionDetailViewModel(
                     }
                 }
         }
+        viewModelScope.launch {
+            rateRepository.observeCurrencies(homeCurrency)
+                .catch { emit(listOf(homeCurrency)) }
+                .collect { codes -> updateConversion { it.copy(currencies = codes) } }
+        }
+        // While editing, follow the latest stored rate for whichever currency is selected.
+        viewModelScope.launch {
+            _uiState.map { it.editForm?.currencyCode }
+                .distinctUntilChanged()
+                .flatMapLatest { code ->
+                    if (code == null || code == homeCurrency) flowOf(null) else rateRepository.observeRate(homeCurrency, code)
+                }
+                .catch { emit(null) }
+                .collect { latest -> _uiState.update { it.withQuote(latest) } }
+        }
     }
 
     /** Switches to edit mode, starting from the stored values. */
@@ -80,11 +110,12 @@ class TransactionDetailViewModel(
             it.copy(
                 editForm = TransactionFormState(
                     amountText = formatAmountForInput(transaction.amountMinor, transaction.currencyCode),
+                    currencyCode = transaction.currencyCode,
                     category = transaction.category,
                     date = transaction.date,
                     note = transaction.note.orEmpty(),
                 ),
-            )
+            ).withQuote(it.conversion.quote)
         }
     }
 
@@ -94,6 +125,16 @@ class TransactionDetailViewModel(
     /** Updates the amount text and clears its error. */
     fun onAmountChange(text: String) = updateForm {
         it.copy(amountText = text, errors = it.errors.copy(amount = null))
+    }
+
+    /** Switches currency; a new foreign currency triggers a rate check. */
+    fun onCurrencyChange(code: String) {
+        if (code == _uiState.value.editForm?.currencyCode) return
+        updateForm { it.copy(currencyCode = code, errors = it.errors.copy(amount = null, currency = null)) }
+        // Drop the previous currency's rate at once; the observer supplies the new one.
+        _uiState.update { it.withQuote(null) }
+        val original = _uiState.value.transaction?.currencyCode
+        if (code != homeCurrency && code != original) fetchRates()
     }
 
     /** Sets the chosen category. */
@@ -121,9 +162,13 @@ class TransactionDetailViewModel(
         val existing = state.transaction ?: return
         val form = state.editForm ?: return
         if (state.isSaving) return
-        when (val result = form.validate(existing.currencyCode, state.today)) {
+        val hasRate = form.currencyCode == homeCurrency ||
+            form.currencyCode == existing.currencyCode ||
+            state.conversion.quote?.currencyCode == form.currencyCode
+
+        when (val result = form.validate(state.today, hasRate)) {
             is FormValidation.Invalid -> updateForm { it.copy(errors = result.errors) }
-            is FormValidation.Valid -> save(existing, result.transaction)
+            is FormValidation.Valid -> save(existing, result.transaction, state.conversion.quote)
         }
     }
 
@@ -138,7 +183,7 @@ class TransactionDetailViewModel(
         if (_uiState.value.isDeleting) return
         _uiState.update { it.copy(showDeleteConfirm = false, isDeleting = true) }
         viewModelScope.launch {
-            val result = repository.delete(transactionId)
+            val result = transactionRepository.delete(transactionId)
             _uiState.update {
                 if (result.isSuccess) {
                     it.copy(deleted = true)
@@ -152,12 +197,44 @@ class TransactionDetailViewModel(
     /** Called after the screen has shown [TransactionDetailUiState.errorMessage]. */
     fun onErrorShown() = _uiState.update { it.copy(errorMessage = null) }
 
-    private fun save(existing: TransactionEntity, edits: ValidTransaction) {
+    /**
+     * Picks the rate the preview should show. While the currency is unchanged the expense
+     * keeps its original rate (see TransactionRepository.update), so that stored rate is
+     * shown; for any other currency, [latest] downloaded rate is used.
+     */
+    private fun TransactionDetailUiState.withQuote(latest: RateQuote?): TransactionDetailUiState {
+        val original = transaction
+        val code = editForm?.currencyCode
+        val quote = if (original != null && code == original.currencyCode && code != original.homeCurrencyCode) {
+            RateQuote(
+                baseCode = original.homeCurrencyCode,
+                currencyCode = original.currencyCode,
+                rate = original.rateUsed,
+                ratesFrom = original.rateUpdatedAt ?: original.createdAt,
+                checkedAt = null,
+            )
+        } else {
+            latest
+        }
+        return copy(conversion = conversion.copy(quote = quote))
+    }
+
+    private fun fetchRates() {
+        updateConversion { it.copy(isFetchingRate = true) }
+        viewModelScope.launch {
+            rateRepository.refresh(homeCurrency)
+            updateConversion { it.copy(isFetchingRate = false) }
+        }
+    }
+
+    private fun save(existing: TransactionEntity, edits: ValidTransaction, quote: RateQuote?) {
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            val result = repository.update(
+            val result = transactionRepository.update(
                 existing = existing,
                 amountMinor = edits.amountMinor,
+                currencyCode = edits.currencyCode,
+                quote = quote,
                 category = edits.category,
                 date = edits.date,
                 note = edits.note,
@@ -166,7 +243,7 @@ class TransactionDetailViewModel(
                 if (result.isSuccess) {
                     it.copy(isSaving = false, editForm = null)
                 } else {
-                    it.copy(isSaving = false, errorMessage = R.string.error_save_failed)
+                    it.copy(isSaving = false, errorMessage = saveErrorMessage(result.exceptionOrNull()))
                 }
             }
         }
@@ -175,13 +252,21 @@ class TransactionDetailViewModel(
     private fun updateForm(change: (TransactionFormState) -> TransactionFormState) =
         _uiState.update { state -> state.editForm?.let { state.copy(editForm = change(it)) } ?: state }
 
+    private fun updateConversion(change: (ConversionState) -> ConversionState) =
+        _uiState.update { it.copy(conversion = change(it.conversion)) }
+
     companion object {
         /** Builds the ViewModel for the expense id in the navigation route. */
         val Factory = viewModelFactory {
             initializer {
-                val app = this[APPLICATION_KEY] as BudgeteerApplication
+                val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
                 val route = createSavedStateHandle().toRoute<TransactionDetailRoute>()
-                TransactionDetailViewModel(route.transactionId, app.container.transactionRepository)
+                TransactionDetailViewModel(
+                    transactionId = route.transactionId,
+                    transactionRepository = container.transactionRepository,
+                    rateRepository = container.rateRepository,
+                    homeCurrency = container.homeCurrency,
+                )
             }
         }
     }

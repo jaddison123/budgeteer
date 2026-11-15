@@ -43,6 +43,7 @@ fun AddTransactionScreen(
         state = state,
         onNavigateUp = onNavigateUp,
         onAmountChange = viewModel::onAmountChange,
+        onCurrencyChange = viewModel::onCurrencyChange,
         onCategoryChange = viewModel::onCategoryChange,
         onDateClick = viewModel::onDateClick,
         onDateSelected = viewModel::onDateSelected,
@@ -60,6 +61,7 @@ fun AddTransactionContent(
     state: AddTransactionUiState,
     onNavigateUp: () -> Unit,
     onAmountChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit,
     onCategoryChange: (Category) -> Unit,
     onDateClick: () -> Unit,
     onDateSelected: (LocalDate) -> Unit,
@@ -90,9 +92,10 @@ fun AddTransactionContent(
     ) { innerPadding ->
         TransactionFormFields(
             form = state.form,
-            currencyCode = state.currencyCode,
+            conversion = state.conversion,
             isSaving = state.isSaving,
             onAmountChange = onAmountChange,
+            onCurrencyChange = onCurrencyChange,
             onCategoryChange = onCategoryChange,
             onDateClick = onDateClick,
             onDateSelected = onDateSelected,
@@ -126,12 +129,14 @@ private fun AddTransactionContentPreview() {
     BudgeteerTheme {
         AddTransactionContent(
             state = AddTransactionUiState(
-                form = TransactionFormState(date = today),
-                currencyCode = "GBP",
+                form = TransactionFormState(currencyCode = "GBP", date = today),
+                conversion = ConversionState(homeCurrency = "GBP", currencies = listOf("GBP")),
                 today = today,
             ),
             onNavigateUp = {},
             onAmountChange = {},
+            onCurrencyChange = {},
+
             onCategoryChange = {},
             onDateClick = {},
             onDateSelected = {},

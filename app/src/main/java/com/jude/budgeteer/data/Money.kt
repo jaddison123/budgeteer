@@ -1,6 +1,7 @@
 package com.jude.budgeteer.data
 
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Currency
@@ -65,3 +66,45 @@ fun formatAmount(minor: Long, currencyCode: String, locale: Locale = Locale.getD
     }
     return format.format(toMajorUnits(minor, currencyCode))
 }
+
+private val CURRENCY_CODE_PATTERN = Regex("[A-Z]{3}")
+
+/**
+ * True if [code] is a three-letter code that Java knows. Unknown codes are refused
+ * everywhere because their number of decimal places, and so their minor unit, is unknown.
+ */
+fun isSupportedCurrency(code: String): Boolean =
+    CURRENCY_CODE_PATTERN.matches(code) &&
+        try {
+            Currency.getInstance(code).defaultFractionDigits >= 0
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+
+/** Every currency the device knows, sorted by code; the fallback before any rates exist. */
+fun allSupportedCurrencyCodes(): List<String> =
+    Currency.getAvailableCurrencies().map { it.currencyCode }.filter(::isSupportedCurrency).sorted()
+
+/**
+ * Converts a foreign amount into the home currency. [rate] is as quoted (1 home = rate
+ * foreign), so the amount is divided by it. There is one rounding step, straight to the home
+ * currency's minor unit, using HALF_EVEN: it rounds exact halves to the even digit so that,
+ * across many expenses, rounding doesn't drift totals upward the way HALF_UP does.
+ */
+fun convertToHome(amountMinor: Long, fromCode: String, homeCode: String, rate: BigDecimal): Long =
+    toMajorUnits(amountMinor, fromCode)
+        .divide(rate, fractionDigits(homeCode), RoundingMode.HALF_EVEN)
+        .unscaledValue()
+        .longValueExact()
+
+/** The reverse of [convertToHome]: a home-currency amount expressed in [toCode]. */
+fun convertFromHome(amountMinor: Long, homeCode: String, toCode: String, rate: BigDecimal): Long =
+    toMajorUnits(amountMinor, homeCode)
+        .multiply(rate)
+        .setScale(fractionDigits(toCode), RoundingMode.HALF_EVEN)
+        .unscaledValue()
+        .longValueExact()
+
+/** A rate rounded to 6 significant figures for display, e.g. 1.32207 or 0.00756144. */
+fun formatRate(rate: BigDecimal): String =
+    rate.round(MathContext(6, RoundingMode.HALF_EVEN)).stripTrailingZeros().toPlainString()

@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Needed only to download exchange rates from open.er-api.com (HTTPS). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".BudgeteerApplication"
         android:allowBackup="true"

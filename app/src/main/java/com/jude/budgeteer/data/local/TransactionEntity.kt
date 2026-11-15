@@ -31,8 +31,14 @@ data class TransactionEntity(
     val currencyCode: String,
     val convertedAmountMinor: Long,
     val homeCurrencyCode: String,
-    /** Units of home currency per one unit of [currencyCode]. */
+    /**
+     * The rate exactly as quoted: one unit of [homeCurrencyCode] buys this many units of
+     * [currencyCode]. Kept as quoted rather than inverted, because inverting would add a
+     * rounding error before any conversion happens. 1 when both currencies are the same.
+     */
     val rateUsed: BigDecimal,
+    /** When the provider published [rateUsed]; null for home-currency expenses. */
+    val rateUpdatedAt: Instant? = null,
     val category: Category,
     val date: LocalDate,
     val note: String?,

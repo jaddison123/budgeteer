@@ -210,12 +210,24 @@ private fun TransactionRow(transaction: TransactionEntity, onClick: () -> Unit) 
     ListItem(
         headlineContent = { Text(stringResource(transaction.category.labelRes)) },
         supportingContent = transaction.note?.let { note -> { Text(note, maxLines = 1) } },
+        // The home-currency value is the main figure so a day's amounts can be compared at a
+        // glance; a foreign expense also shows what was actually paid.
         trailingContent = {
-            Text(
-                text = formatAmount(transaction.amountMinor, transaction.currencyCode),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formatAmount(transaction.convertedAmountMinor, transaction.homeCurrencyCode),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (transaction.currencyCode != transaction.homeCurrencyCode) {
+                    Text(
+                        text = formatAmount(transaction.amountMinor, transaction.currencyCode),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         },
+
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.formatAmount
+import com.jude.budgeteer.data.formatRate
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
@@ -43,6 +44,8 @@ import com.jude.budgeteer.ui.theme.Spacing
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -65,6 +68,7 @@ fun TransactionDetailScreen(
             onEditClick = viewModel::onEditClick,
             onCancelEdit = viewModel::onCancelEdit,
             onAmountChange = viewModel::onAmountChange,
+            onCurrencyChange = viewModel::onCurrencyChange,
             onCategoryChange = viewModel::onCategoryChange,
             onDateClick = viewModel::onDateClick,
             onDateSelected = viewModel::onDateSelected,
@@ -88,6 +92,7 @@ data class TransactionDetailActions(
     val onEditClick: () -> Unit,
     val onCancelEdit: () -> Unit,
     val onAmountChange: (String) -> Unit,
+    val onCurrencyChange: (String) -> Unit,
     val onCategoryChange: (Category) -> Unit,
     val onDateClick: () -> Unit,
     val onDateSelected: (LocalDate) -> Unit,
@@ -169,9 +174,10 @@ fun TransactionDetailContent(
             transaction == null -> Unit
             state.editForm != null -> TransactionFormFields(
                 form = state.editForm,
-                currencyCode = transaction.currencyCode,
+                conversion = state.conversion,
                 isSaving = state.isSaving,
                 onAmountChange = actions.onAmountChange,
+                onCurrencyChange = actions.onCurrencyChange,
                 onCategoryChange = actions.onCategoryChange,
                 onDateClick = actions.onDateClick,
                 onDateSelected = actions.onDateSelected,
@@ -207,6 +213,9 @@ private fun TransactionDetails(transaction: TransactionEntity, modifier: Modifie
             text = formatAmount(transaction.amountMinor, transaction.currencyCode),
             style = MaterialTheme.typography.headlineLarge,
         )
+        if (transaction.currencyCode != transaction.homeCurrencyCode) {
+            DetailRow(R.string.field_converted, convertedDescription(transaction))
+        }
         DetailRow(R.string.field_category, stringResource(transaction.category.labelRes))
         DetailRow(
             R.string.field_date,
@@ -214,6 +223,22 @@ private fun TransactionDetails(transaction: TransactionEntity, modifier: Modifie
         )
         DetailRow(R.string.field_note, transaction.note ?: stringResource(R.string.note_none))
     }
+}
+
+/** "£9.45 at 1 GBP = 1.32207 USD (rates from 14 Nov 2026)", using the rate saved with the expense. */
+@Composable
+private fun convertedDescription(transaction: TransactionEntity): String {
+    val converted = formatAmount(transaction.convertedAmountMinor, transaction.homeCurrencyCode)
+    val rate = stringResource(
+        R.string.rate_line,
+        transaction.homeCurrencyCode,
+        formatRate(transaction.rateUsed),
+        transaction.currencyCode,
+    )
+    val ratesFrom = transaction.rateUpdatedAt ?: return stringResource(R.string.converted_at, converted, rate)
+    val date = ratesFrom.atZone(ZoneId.systemDefault()).toLocalDate()
+        .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    return stringResource(R.string.converted_at_dated, converted, rate, date)
 }
 
 @Composable
@@ -241,7 +266,7 @@ private fun CenteredMessage(@StringRes message: Int, modifier: Modifier = Modifi
 }
 
 private val previewActions = TransactionDetailActions(
-    onNavigateUp = {}, onEditClick = {}, onCancelEdit = {}, onAmountChange = {},
+    onNavigateUp = {}, onEditClick = {}, onCancelEdit = {}, onAmountChange = {}, onCurrencyChange = {},
     onCategoryChange = {}, onDateClick = {}, onDateSelected = {}, onDatePickerDismiss = {},
     onNoteChange = {}, onSave = {}, onDeleteClick = {}, onDeleteDismiss = {},
     onDeleteConfirm = {}, onErrorShown = {},
@@ -254,6 +279,7 @@ private fun TransactionDetailContentPreview() {
         TransactionDetailContent(
             state = TransactionDetailUiState(
                 today = LocalDate.of(2026, 11, 15),
+                conversion = ConversionState(homeCurrency = "GBP", currencies = listOf("GBP")),
                 isLoading = false,
                 transaction = TransactionEntity(
                     id = 1,
