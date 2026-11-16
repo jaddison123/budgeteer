@@ -1,26 +1,18 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,14 +25,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,23 +58,14 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
 // 56dp FAB plus its 16dp margin and 16dp breathing room, so the last row is never covered.
 private val FabClearance = 88.dp
 
-/** Width from which the list and the detail are shown side by side (Material's medium width). */
-private val TWO_PANE_MIN_WIDTH = 600.dp
-
-/** Share of the width given to the list in the two-pane layout. */
-private const val LIST_PANE_WEIGHT = 0.4f
-
 /**
- * Transactions tab. With at least [TWO_PANE_MIN_WIDTH] of space (phones in landscape,
- * tablets) the list and the selected expense sit side by side; otherwise the selected
- * expense replaces the list. The selection lives in [TransactionsViewModel], so rotating
- * moves between the two layouts without losing the open expense or an edit in progress.
- * [onFullScreenDetailChange] lets the app hide the bottom bar while a detail fills the screen.
+ * Transactions tab: connects [TransactionsViewModel] to [TransactionsContent]. Tapping an
+ * expense calls [onTransactionClick], which opens it as its own destination.
  */
 @Composable
 fun TransactionsScreen(
     onAddClick: () -> Unit,
-    onFullScreenDetailChange: (Boolean) -> Unit,
+    onTransactionClick: (Long) -> Unit,
     viewModel: TransactionsViewModel = viewModel(factory = TransactionsViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -94,79 +74,14 @@ fun TransactionsScreen(
         onPauseOrDispose { }
     }
 
-    BoxWithConstraints {
-        val twoPane = maxWidth >= TWO_PANE_MIN_WIDTH
-        val selectedId = state.selectedId
-        val fullScreenDetail = !twoPane && selectedId != null
-        DisposableEffect(fullScreenDetail) {
-            onFullScreenDetailChange(fullScreenDetail)
-            onDispose { onFullScreenDetailChange(false) }
-        }
-        // Back closes a full-screen detail; while editing, the detail's own handler runs first.
-        BackHandler(enabled = fullScreenDetail, onBack = viewModel::onSelectionCleared)
-
-        val list: @Composable (Modifier) -> Unit = { modifier ->
-            TransactionsContent(
-                state = state,
-                onAddClick = onAddClick,
-                onTransactionClick = viewModel::onTransactionSelected,
-                onPreviousMonth = viewModel::onPreviousMonth,
-                onNextMonth = viewModel::onNextMonth,
-                onCategoryFilterChange = viewModel::onCategoryFilterChange,
-                highlightSelection = twoPane,
-                modifier = modifier,
-            )
-        }
-        when {
-            selectedId != null && !twoPane -> TransactionDetailScreen(
-                transactionId = selectedId,
-                onNavigateUp = viewModel::onSelectionCleared,
-            )
-            twoPane -> Row {
-                // Each pane only pads for the screen edge it touches, so a side navigation bar
-                // or camera cutout doesn't leave a gap between the panes.
-                list(
-                    Modifier
-                        .weight(LIST_PANE_WEIGHT)
-                        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
-                )
-                VerticalDivider()
-                val detailModifier = Modifier
-                    .weight(1f - LIST_PANE_WEIGHT)
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                if (selectedId == null) {
-                    NoSelectionPane(detailModifier)
-                } else {
-                    TransactionDetailScreen(
-                        transactionId = selectedId,
-                        onNavigateUp = viewModel::onSelectionCleared,
-                        showUpButton = false,
-                        modifier = detailModifier,
-                    )
-                }
-            }
-            else -> list(Modifier)
-        }
-    }
-}
-
-/** Placeholder for the detail pane before anything is selected. */
-@Composable
-private fun NoSelectionPane(modifier: Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(Spacing.medium),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.transactions_select_hint),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
+    TransactionsContent(
+        state = state,
+        onAddClick = onAddClick,
+        onTransactionClick = onTransactionClick,
+        onPreviousMonth = viewModel::onPreviousMonth,
+        onNextMonth = viewModel::onNextMonth,
+        onCategoryFilterChange = viewModel::onCategoryFilterChange,
+    )
 }
 
 /** Stateless list layout: month switcher, category filter, then the grouped list. */
@@ -180,8 +95,6 @@ fun TransactionsContent(
     onNextMonth: () -> Unit,
     onCategoryFilterChange: (Category?) -> Unit,
     modifier: Modifier = Modifier,
-    /** Marks the selected row; only meaningful when the detail is shown beside the list. */
-    highlightSelection: Boolean = false,
 ) {
     Scaffold(
         modifier = modifier,
@@ -209,7 +122,6 @@ fun TransactionsContent(
                 else -> TransactionList(
                     days = state.days,
                     today = state.today,
-                    selectedId = state.selectedId.takeIf { highlightSelection },
                     onTransactionClick = onTransactionClick,
                 )
             }
@@ -279,7 +191,6 @@ private fun CategoryFilterRow(selected: Category?, onSelect: (Category?) -> Unit
 private fun TransactionList(
     days: List<DayGroup>,
     today: LocalDate,
-    selectedId: Long?,
     onTransactionClick: (Long) -> Unit,
 ) {
     LazyColumn(contentPadding = PaddingValues(top = Spacing.small, bottom = FabClearance)) {
@@ -298,7 +209,6 @@ private fun TransactionList(
             items(day.transactions, key = { it.id }) { transaction ->
                 TransactionRow(
                     transaction = transaction,
-                    selected = transaction.id == selectedId,
                     onClick = { onTransactionClick(transaction.id) },
                 )
                 HorizontalDivider()
@@ -308,13 +218,8 @@ private fun TransactionList(
 }
 
 @Composable
-private fun TransactionRow(transaction: TransactionEntity, selected: Boolean, onClick: () -> Unit) {
+private fun TransactionRow(transaction: TransactionEntity, onClick: () -> Unit) {
     ListItem(
-        colors = if (selected) {
-            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        } else {
-            ListItemDefaults.colors()
-        },
         headlineContent = { Text(stringResource(transaction.category.labelRes)) },
         supportingContent = transaction.note?.let { note -> { Text(note, maxLines = 1) } },
         // The home-currency value is the main figure so a day's amounts can be compared at a
@@ -334,7 +239,7 @@ private fun TransactionRow(transaction: TransactionEntity, selected: Boolean, on
                 }
             }
         },
-        modifier = Modifier.selectable(selected = selected, onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick),
     )
 }
 

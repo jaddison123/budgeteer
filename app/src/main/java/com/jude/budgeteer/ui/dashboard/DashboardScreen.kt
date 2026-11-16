@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.BudgetSummary
 import com.jude.budgeteer.data.CategorySpend
 import com.jude.budgeteer.data.formatAmount
@@ -102,7 +103,7 @@ fun DashboardContent(
                     .padding(Spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(Spacing.large),
             ) {
-                BudgetHeader(state.month, summary, state.homeCurrency, onSetBudgetClick)
+                BudgetHeader(state.month, summary, HOME_CURRENCY, onSetBudgetClick)
                 if (summary.categories.isEmpty()) {
                     Text(
                         text = stringResource(R.string.dashboard_no_expenses, state.month.format(monthNameFormatter)),
@@ -111,11 +112,11 @@ fun DashboardContent(
                     )
                 } else {
                     Section(R.string.dashboard_by_category) {
-                        CategoryBars(summary.categories, state.homeCurrency)
+                        CategoryBars(summary.categories, HOME_CURRENCY)
                     }
                     if (summary.needsAttention.isNotEmpty()) {
                         Section(R.string.dashboard_needs_attention) {
-                            summary.needsAttention.forEach { AttentionRow(it, state.homeCurrency) }
+                            summary.needsAttention.forEach { AttentionRow(it, HOME_CURRENCY) }
                         }
                     }
                 }
@@ -270,7 +271,6 @@ private fun DashboardContentPreview() {
             state = DashboardUiState(
                 month = YearMonth.of(2026, 11),
                 isLoading = false,
-                homeCurrency = "GBP",
                 summary = summarise(
                     totals = mapOf(
                         Category.RENT to 45_000,

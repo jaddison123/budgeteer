@@ -1,6 +1,7 @@
 package com.jude.budgeteer.data.repository
 
 import android.database.SQLException
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.allSupportedCurrencyCodes
 import com.jude.budgeteer.data.local.RateDao
 import com.jude.budgeteer.data.local.RateEntity
@@ -10,8 +11,6 @@ import com.jude.budgeteer.data.remote.validate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import java.io.IOException
@@ -37,103 +36,86 @@ data class RateQuote(
 /** What happened when the app tried to download rates. */
 enum class RefreshOutcome {
     UPDATED,
-    /** Nothing fetched because the provider has not published anything newer. */
-    UP_TO_DATE,
-    NO_CONNECTION,
-    RATE_LIMITED,
-    SERVER_ERROR,
-    INVALID_RESPONSE,
-    STORAGE_ERROR,
-    ;
 
-    /** True for outcomes the user should be told about. */
-    val isFailure: Boolean get() = this != UPDATED && this != UP_TO_DATE
+    /** No network connection; the stored rates are still used. */
+    OFFLINE,
+
+    /** The server failed, refused, sent unusable data, or the rates couldn't be stored. */
+    FAILED,
 }
 
 /**
- * Exchange rates. Room is the source of truth: the screens observe stored snapshots, and
- * [refresh] downloads new ones into Room. When the network fails, the last stored rates
- * remain visible, with their age, so the app keeps working offline.
+ * Exchange rates against [HOME_CURRENCY]. Room is the source of truth: the screens observe
+ * stored snapshots, and [refresh] downloads new ones into Room. When the network fails, the
+ * last stored rates remain visible, with their age, so the app keeps working offline.
  */
 class RateRepository(
     private val api: ExchangeRateApi,
     private val dao: RateDao,
     private val clock: () -> Instant = Instant::now,
 ) {
-    // Add and Currency can both ask for a refresh at once; one download is enough.
-    private val refreshLock = Mutex()
-
     /**
-     * Downloads the latest rates for [base] if that can produce anything new.
-     * Without [force], nothing is fetched until the provider's announced next update time.
-     * With [force] (the Refresh button), the only limit is one download per minute, which
-     * stops repeated taps from hitting the provider's rate limit.
+     * Downloads rates only if none are stored or the newest are older than [MAX_AGE].
+     * Returns null when nothing needed downloading. Used when a screen opens, when a foreign
+     * currency is picked and by the daily job, so they don't each hit the network.
      */
-    suspend fun refresh(base: String, force: Boolean = false): RefreshOutcome = refreshLock.withLock {
-        val now = clock()
-        val last = dao.latestFetch(base)
-        if (last != null) {
-            val fresh = if (force) {
-                Duration.between(last.fetchedAt, now) < MIN_FORCED_INTERVAL
-            } else {
-                now.isBefore(last.nextUpdateAt)
-            }
-            if (fresh) return@withLock RefreshOutcome.UP_TO_DATE
-        }
+    suspend fun refreshIfStale(): RefreshOutcome? {
+        val last = dao.latestFetch(HOME_CURRENCY)
+        if (last != null && Duration.between(last.fetchedAt, clock()) < MAX_AGE) return null
+        return refresh()
+    }
+
+    /** Downloads the latest rates now and stores them as today's snapshot. */
+    suspend fun refresh(): RefreshOutcome =
         try {
-            val valid = api.latest(base).validate(requestedBase = base)
+            val valid = api.latest(HOME_CURRENCY).validate(requestedBase = HOME_CURRENCY)
             val date = valid.providerUpdatedAt.atZone(ZoneOffset.UTC).toLocalDate()
+            val now = clock()
             dao.upsertAll(
                 valid.rates.map { (code, rate) ->
                     RateEntity(
-                        baseCode = base,
+                        baseCode = HOME_CURRENCY,
                         currencyCode = code,
                         date = date,
                         rate = rate,
                         providerUpdatedAt = valid.providerUpdatedAt,
-                        nextUpdateAt = valid.nextUpdateAt,
                         fetchedAt = now,
                     )
                 },
             )
             RefreshOutcome.UPDATED
         } catch (e: IOException) {
-            RefreshOutcome.NO_CONNECTION
+            RefreshOutcome.OFFLINE
         } catch (e: HttpException) {
-            if (e.code() == HTTP_TOO_MANY_REQUESTS) RefreshOutcome.RATE_LIMITED else RefreshOutcome.SERVER_ERROR
+            RefreshOutcome.FAILED
         } catch (e: SerializationException) {
-            RefreshOutcome.INVALID_RESPONSE
+            RefreshOutcome.FAILED
         } catch (e: InvalidRatesException) {
-            RefreshOutcome.INVALID_RESPONSE
+            RefreshOutcome.FAILED
         } catch (e: SQLException) {
-            RefreshOutcome.STORAGE_ERROR
+            RefreshOutcome.FAILED
         }
-    }
 
-    /** The newest stored rate from [base] to [code], or null if none was ever downloaded. */
-    fun observeRate(base: String, code: String): Flow<RateQuote?> =
-        if (base == code) {
+    /** The newest stored rate from the home currency to [code], or null if none was ever downloaded. */
+    fun observeRate(code: String): Flow<RateQuote?> =
+        if (code == HOME_CURRENCY) {
             flowOf(null)
         } else {
-            dao.observeLatest(base, code).map { it?.toQuote() }
+            dao.observeLatest(HOME_CURRENCY, code).map { it?.toQuote() }
         }
 
-    /** Newest stored rate for every currency against [base], keyed by currency code. */
-    suspend fun latestRates(base: String): Map<String, RateQuote> =
-        dao.latestRatesFor(base).associate { it.currencyCode to it.toQuote() }
-
-    /** Up to 30 daily snapshots for the pair, oldest first. */
-    fun observeHistory(base: String, code: String): Flow<List<RateQuote>> =
-        dao.observeHistory(base, code, HISTORY_DAYS).map { rows -> rows.map { it.toQuote() } }
+    /** Up to 30 daily snapshots for [code], oldest first. */
+    fun observeHistory(code: String): Flow<List<RateQuote>> =
+        dao.observeHistory(HOME_CURRENCY, code, HISTORY_DAYS).map { rows -> rows.map { it.toQuote() } }
 
     /**
      * Currencies the user can pick. Once rates have been downloaded this is exactly the set
-     * the provider supports (plus [base]); before that, every currency the device knows, so
-     * the user can still pick one and be told no rate is available yet.
+     * the provider supports (plus the home currency); before that, every currency the device
+     * knows, so the user can still pick one and be told no rate is available yet.
      */
-    fun observeCurrencies(base: String): Flow<List<String>> =
-        dao.observeCurrencyCodes(base).map { codes ->
-            if (codes.isEmpty()) allSupportedCurrencyCodes() else (codes + base).distinct().sorted()
+    fun observeCurrencies(): Flow<List<String>> =
+        dao.observeCurrencyCodes(HOME_CURRENCY).map { codes ->
+            if (codes.isEmpty()) allSupportedCurrencyCodes() else (codes + HOME_CURRENCY).distinct().sorted()
         }
 
     private fun RateEntity.toQuote() = RateQuote(
@@ -145,8 +127,10 @@ class RateRepository(
     )
 
     private companion object {
-        const val HTTP_TOO_MANY_REQUESTS = 429
         const val HISTORY_DAYS = 30
-        val MIN_FORCED_INTERVAL: Duration = Duration.ofMinutes(1)
+
+        // The provider publishes new rates about once a day; 12 hours keeps rates no more
+        // than half a day behind without downloading on every screen visit.
+        val MAX_AGE: Duration = Duration.ofHours(12)
     }
 }

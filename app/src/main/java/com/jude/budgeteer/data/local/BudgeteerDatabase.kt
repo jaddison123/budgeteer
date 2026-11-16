@@ -2,9 +2,11 @@ package com.jude.budgeteer.data.local
 
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteColumn
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.AutoMigrationSpec
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -12,11 +14,15 @@ import java.time.LocalDate
 /** The app's single Room database; the source of truth for everything the UI shows. */
 @Database(
     entities = [TransactionEntity::class, RateEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    // v2 adds the rates table and transactions.rateUpdatedAt; both are pure additions,
-    // so Room can generate the migration and existing expenses are kept.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // v2 adds the rates table and transactions.rateUpdatedAt; both are pure additions, so
+    // Room can generate the migration. v3 drops rates.nextUpdateAt, which the simpler
+    // 12-hour refresh rule no longer needs; the spec tells Room it was removed on purpose.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3, spec = DropNextUpdateAt::class),
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class BudgeteerDatabase : RoomDatabase() {
@@ -26,6 +32,10 @@ abstract class BudgeteerDatabase : RoomDatabase() {
     /** Access to stored exchange-rate snapshots. */
     abstract fun rateDao(): RateDao
 }
+
+/** Migration 2 to 3: the rates table loses its nextUpdateAt column; all rows are kept. */
+@DeleteColumn(tableName = "rates", columnName = "nextUpdateAt")
+class DropNextUpdateAt : AutoMigrationSpec
 
 /**
  * Column conversions for types SQLite has no native equivalent for. Dates are stored as

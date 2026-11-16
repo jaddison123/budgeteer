@@ -27,7 +27,6 @@ import java.time.YearMonth
 data class DashboardUiState(
     val month: YearMonth,
     val isLoading: Boolean = true,
-    val homeCurrency: String = "",
     val summary: BudgetSummary? = null,
     @param:StringRes val errorMessage: Int? = null,
 )
@@ -52,7 +51,6 @@ class DashboardViewModel(
                 DashboardUiState(
                     month = month,
                     isLoading = false,
-                    homeCurrency = settings.homeCurrency,
                     summary = summarise(totals, settings.monthlyBudgetMinor, settings.categoryLimits),
                 )
             }.catch { emit(DashboardUiState(month, isLoading = false, errorMessage = R.string.error_load_dashboard)) }

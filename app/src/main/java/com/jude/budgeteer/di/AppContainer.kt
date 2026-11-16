@@ -11,7 +11,6 @@ import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import com.jude.budgeteer.work.WorkScheduler
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -58,18 +57,15 @@ class AppContainer(context: Context) {
 
     /** Home currency, budget and category limits. */
     val settingsRepository: SettingsRepository by lazy {
-        SettingsRepository(appContext.settingsDataStore, database, rateRepository)
+        SettingsRepository(appContext.settingsDataStore)
     }
 
     /** Expenses, read and written by the Transactions screens. */
     val transactionRepository: TransactionRepository by lazy {
-        TransactionRepository(
-            dao = database.transactionDao(),
-            homeCurrency = { settingsRepository.homeCurrency.first() },
-        )
+TransactionRepository(database.transactionDao())
     }
 
-    /** Daily sync, budget checks and the weekly summary. */
+    /** Daily sync and budget checks. */
     val workScheduler: WorkScheduler by lazy { WorkScheduler(appContext) }
 
     private companion object {

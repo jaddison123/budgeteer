@@ -1,10 +1,8 @@
 package com.jude.budgeteer.ui.transactions
 
 import androidx.annotation.StringRes
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -30,7 +28,7 @@ import java.time.YearMonth
 /** Expenses that share a date, shown under one header. */
 data class DayGroup(val date: LocalDate, val transactions: List<TransactionEntity>)
 
-/** Everything the Transactions screen shows, in either layout. */
+/** Everything the Transactions screen shows. */
 data class TransactionsUiState(
     val month: YearMonth,
     val today: LocalDate,
@@ -38,18 +36,15 @@ data class TransactionsUiState(
     val isLoading: Boolean = true,
     val days: List<DayGroup> = emptyList(),
     @param:StringRes val errorMessage: Int? = null,
-    /** The expense open in the detail pane (or full screen on narrow layouts). */
-    val selectedId: Long? = null,
 ) {
     /** Expenses can't be in the future, so there is nothing to browse past this month. */
     val canGoToNextMonth: Boolean get() = month < YearMonth.from(today)
 }
 
-/** Loads a month of expenses, applies the category filter and tracks the selected expense. */
+/** Loads a month of expenses and applies the category filter. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionsViewModel(
     private val repository: TransactionRepository,
-    private val savedStateHandle: SavedStateHandle,
     private val clock: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
@@ -57,11 +52,8 @@ class TransactionsViewModel(
     private val month = MutableStateFlow(YearMonth.from(today.value))
     private val categoryFilter = MutableStateFlow<Category?>(null)
 
-    // Kept in SavedStateHandle so the open expense also survives the process being killed.
-    private val selectedId = savedStateHandle.getStateFlow<Long?>(KEY_SELECTED_ID, null)
-
-    // Only the month and filter change the query; selection and date are layered on top so
-    // that tapping an expense never re-reads the database.
+    // Only the month and filter change the query; the date is layered on top so that
+    // passing midnight never re-reads the database.
     private val listState =
         combine(month, categoryFilter, ::Pair).flatMapLatest { (month, filter) ->
             repository.observeMonth(month)
@@ -89,15 +81,13 @@ class TransactionsViewModel(
                 }
         }
 
-    /** Current screen state; recomputed whenever the month, filter, selection or data change. */
+    /** Current screen state; recomputed whenever the month, filter, date or data change. */
     val uiState: StateFlow<TransactionsUiState> =
-        combine(listState, today, selectedId) { list, date, selected ->
-            list.copy(today = date, selectedId = selected)
-        }.stateIn(
+        combine(listState, today) { list, date -> list.copy(today = date) }.stateIn(
             scope = viewModelScope,
             // Keeps the query alive briefly across rotation instead of restarting it.
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = TransactionsUiState(month.value, today.value, selectedId = selectedId.value),
+            initialValue = TransactionsUiState(month.value, today.value),
         )
 
     /**
@@ -118,24 +108,12 @@ class TransactionsViewModel(
     /** Shows only [category], or everything when null. */
     fun onCategoryFilterChange(category: Category?) = categoryFilter.update { category }
 
-    /** Opens [id] in the detail pane. */
-    fun onTransactionSelected(id: Long) {
-        savedStateHandle[KEY_SELECTED_ID] = id
-    }
-
-    /** Closes the detail pane, for example after Back or a delete. */
-    fun onSelectionCleared() {
-        savedStateHandle[KEY_SELECTED_ID] = null
-    }
-
     companion object {
-        private const val KEY_SELECTED_ID = "selected_transaction_id"
-
-        /** Builds the ViewModel with the shared repository and this screen's saved state. */
+        /** Builds the ViewModel with the shared repository. */
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as BudgeteerApplication
-                TransactionsViewModel(app.container.transactionRepository, createSavedStateHandle())
+                TransactionsViewModel(app.container.transactionRepository)
             }
         }
     }

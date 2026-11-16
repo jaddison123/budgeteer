@@ -35,15 +35,12 @@ import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
 
-/** Short explanation of a download result, for Snackbars and messages. */
+/** Short explanation of a download result, for Snackbars. */
 @StringRes
 fun RefreshOutcome.messageRes(): Int = when (this) {
-    RefreshOutcome.UPDATED, RefreshOutcome.UP_TO_DATE -> R.string.rates_up_to_date
-    RefreshOutcome.NO_CONNECTION -> R.string.refresh_no_connection
-    RefreshOutcome.RATE_LIMITED -> R.string.refresh_rate_limited
-    RefreshOutcome.SERVER_ERROR -> R.string.refresh_server_error
-    RefreshOutcome.INVALID_RESPONSE -> R.string.refresh_invalid_response
-    RefreshOutcome.STORAGE_ERROR -> R.string.refresh_storage_error
+    RefreshOutcome.UPDATED -> R.string.refresh_updated
+    RefreshOutcome.OFFLINE -> R.string.refresh_offline
+    RefreshOutcome.FAILED -> R.string.refresh_failed
 }
 
 /** Credit and link required by the rate provider's terms of use. */

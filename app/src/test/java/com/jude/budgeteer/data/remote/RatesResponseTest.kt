@@ -30,7 +30,6 @@ class RatesResponseTest {
         assertEquals(BigDecimal("0.033233"), valid.rates["CLF"])
         assertFalse("GBP" in valid.rates)
         assertEquals(Instant.ofEpochSecond(1794700952), valid.providerUpdatedAt)
-        assertEquals(Instant.ofEpochSecond(1794788542), valid.nextUpdateAt)
     }
 
     @Test

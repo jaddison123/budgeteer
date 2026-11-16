@@ -22,8 +22,6 @@ data class RateEntity(
     /** One unit of [baseCode] buys this many units of [currencyCode]. */
     val rate: BigDecimal,
     val providerUpdatedAt: Instant,
-    /** The provider publishes nothing new before this time, so fetching earlier is wasted. */
-    val nextUpdateAt: Instant,
     /** When this app last downloaded the snapshot. */
     val fetchedAt: Instant,
 )
@@ -53,14 +51,6 @@ interface RateDao {
     /** Every currency we have ever stored a rate for against [base]. */
     @Query("SELECT DISTINCT currencyCode FROM rates WHERE baseCode = :base")
     fun observeCurrencyCodes(base: String): Flow<List<String>>
-
-    /** For each currency, its newest stored rate against [base]. */
-    @Query(
-        "SELECT r.* FROM rates r JOIN (SELECT currencyCode, MAX(date) AS latest FROM rates " +
-            "WHERE baseCode = :base GROUP BY currencyCode) m " +
-            "ON r.currencyCode = m.currencyCode AND r.date = m.latest WHERE r.baseCode = :base",
-    )
-    suspend fun latestRatesFor(base: String): List<RateEntity>
 
     /** The most recently downloaded row for [base]; used to decide whether to fetch again. */
     @Query("SELECT * FROM rates WHERE baseCode = :base ORDER BY fetchedAt DESC LIMIT 1")

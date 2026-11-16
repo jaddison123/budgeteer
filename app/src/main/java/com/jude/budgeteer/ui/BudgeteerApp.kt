@@ -12,9 +12,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,9 +30,11 @@ import com.jude.budgeteer.ui.navigation.AddTransactionRoute
 import com.jude.budgeteer.ui.navigation.CurrencyRoute
 import com.jude.budgeteer.ui.navigation.DashboardRoute
 import com.jude.budgeteer.ui.navigation.SettingsRoute
+import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
 import com.jude.budgeteer.ui.navigation.TransactionsRoute
 import com.jude.budgeteer.ui.settings.SettingsScreen
 import com.jude.budgeteer.ui.transactions.AddTransactionScreen
+import com.jude.budgeteer.ui.transactions.TransactionDetailScreen
 import com.jude.budgeteer.ui.transactions.TransactionsScreen
 
 /** The four destinations shown in the bottom navigation bar. */
@@ -52,9 +51,8 @@ private enum class TopLevelDestination(
 
 /**
  * Root composable: a bottom bar for the top-level tabs plus the navigation graph.
- * The bar is hidden on the Add screen and while an expense fills the screen, so they get
- * the full height. Expense detail is part of the Transactions destination, not a route,
- * so it can move between one and two panes on rotation without losing state.
+ * The bar only shows on the four tabs; Add and expense detail are pushed on top of the
+ * Transactions tab and get the full height.
  */
 @Composable
 fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
@@ -63,18 +61,13 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
     val selectedTab = TopLevelDestination.entries.firstOrNull { tab ->
         currentDestination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
     }
-    // Reported by the Transactions screen; plain remember is enough because the screen
-    // reports it again after rotation from its ViewModel state.
-    var transactionDetailFullScreen by remember { mutableStateOf(false) }
-    val showBottomBar = selectedTab != null &&
-        !(selectedTab == TopLevelDestination.Transactions && transactionDetailFullScreen)
 
     Scaffold(
         // Each screen draws its own top bar and handles the status bar inset itself; this
         // outer Scaffold only reserves space for the bottom bar.
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (showBottomBar) {
+            if (selectedTab != null) {
                 NavigationBar {
                     TopLevelDestination.entries.forEach { tab ->
                         NavigationBarItem(
@@ -105,13 +98,19 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
             composable<TransactionsRoute> {
                 TransactionsScreen(
                     onAddClick = { navController.navigate(AddTransactionRoute) },
-                    onFullScreenDetailChange = { transactionDetailFullScreen = it },
+                    // Single-top so a double tap on a row can't open the expense twice.
+                    onTransactionClick = { id ->
+                        navController.navigate(TransactionDetailRoute(id)) { launchSingleTop = true }
+                    },
                 )
             }
             composable<CurrencyRoute> { CurrencyScreen() }
             composable<SettingsRoute> { SettingsScreen() }
             composable<AddTransactionRoute> {
                 AddTransactionScreen(onNavigateUp = { navController.navigateUp() })
+            }
+            composable<TransactionDetailRoute> {
+                TransactionDetailScreen(onNavigateUp = { navController.navigateUp() })
             }
         }
     }

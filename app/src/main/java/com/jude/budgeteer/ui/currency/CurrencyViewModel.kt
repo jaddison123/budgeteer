@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jude.budgeteer.BudgeteerApplication
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.ParsedAmount
 import com.jude.budgeteer.data.convertFromHome
 import com.jude.budgeteer.data.convertToHome
@@ -16,14 +17,12 @@ import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.RefreshOutcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -33,7 +32,6 @@ import java.time.LocalDate
 
 /** Everything the Currency screen shows. */
 data class CurrencyUiState(
-    val homeCurrency: String,
     val targetCurrency: String,
     val today: LocalDate,
     /** Reference time for "Checked 5 minutes ago". */
@@ -47,14 +45,14 @@ data class CurrencyUiState(
     /** True until the first read from Room completes. */
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    /** Result of the last download, shown once as a Snackbar when it needs the user's attention. */
+    /** Result of the last download, shown once as a Snackbar. */
     val refreshMessage: RefreshOutcome? = null,
 ) {
     /** Currency the typed amount is in. */
-    val sourceCurrency: String get() = if (fromHome) homeCurrency else targetCurrency
+    val sourceCurrency: String get() = if (fromHome) HOME_CURRENCY else targetCurrency
 
     /** Currency the result is in. */
-    val resultCurrency: String get() = if (fromHome) targetCurrency else homeCurrency
+    val resultCurrency: String get() = if (fromHome) targetCurrency else HOME_CURRENCY
 
     private val parsedAmount: ParsedAmount get() = parseAmount(amountText, sourceCurrency)
 
@@ -74,63 +72,46 @@ data class CurrencyUiState(
             val amount = parsedAmount as? ParsedAmount.Valid ?: return null
             val rate = quote?.rate ?: return null
             return if (fromHome) {
-                convertFromHome(amount.minor, homeCurrency, targetCurrency, rate)
+                convertFromHome(amount.minor, HOME_CURRENCY, targetCurrency, rate)
             } else {
-                convertToHome(amount.minor, targetCurrency, homeCurrency, rate)
+                convertToHome(amount.minor, targetCurrency, HOME_CURRENCY, rate)
             }
         }
 }
 
-/** USD is the most common second currency; EUR when USD is already home. */
-private fun defaultTarget(home: String): String = if (home == "USD") "EUR" else "USD"
+/** USD is the most common second currency for UK students. */
+private const val DEFAULT_TARGET = "USD"
 
 /** Converter, current rate and stored history for one currency against the home currency. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CurrencyViewModel(
     private val rateRepository: RateRepository,
-    homeCurrency: Flow<String>,
     private val clock: () -> Instant = Instant::now,
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
-    // Both codes stay empty until settings load; the screen shows a spinner meanwhile.
     private val _uiState = MutableStateFlow(
-        CurrencyUiState(homeCurrency = "", targetCurrency = "", today = today(), now = clock()),
+        CurrencyUiState(targetCurrency = DEFAULT_TARGET, today = today(), now = clock()),
     )
 
     /** Current screen state. */
     val uiState: StateFlow<CurrencyUiState> = _uiState.asStateFlow()
 
     init {
+        refresh(force = false)
         viewModelScope.launch {
-            homeCurrency.collect { home ->
-                _uiState.update {
-                    it.copy(
-                        homeCurrency = home,
-                        targetCurrency = if (it.targetCurrency.isEmpty() || it.targetCurrency == home) {
-                            defaultTarget(home)
-                        } else {
-                            it.targetCurrency
-                        },
-                    )
-                }
-                refresh(force = false)
-            }
-        }
-        viewModelScope.launch {
-            homeCurrency
-                .flatMapLatest { home -> rateRepository.observeCurrencies(home).map { it - home } }
+            rateRepository.observeCurrencies()
+                .map { it - HOME_CURRENCY }
                 .catch { emit(emptyList()) }
                 .collect { codes -> _uiState.update { it.copy(currencies = codes) } }
         }
         viewModelScope.launch {
-            _uiState.map { it.homeCurrency to it.targetCurrency }
-                .filter { (home, target) -> home.isNotEmpty() && target.isNotEmpty() }
+            _uiState.map { it.targetCurrency }
                 .distinctUntilChanged()
-                .flatMapLatest { (home, target) ->
+                .flatMapLatest { target ->
                     combine(
-                        rateRepository.observeRate(home, target),
-                        rateRepository.observeHistory(home, target),
+                        rateRepository.observeRate(target),
+                        rateRepository.observeHistory(target),
                         ::Pair,
                     )
                 }
@@ -152,7 +133,7 @@ class CurrencyViewModel(
     /** Reverses the conversion direction. */
     fun onSwapDirection() = _uiState.update { it.copy(fromHome = !it.fromHome) }
 
-    /** Refresh button: downloads rates even if the provider's next update isn't due. */
+    /** Refresh button: downloads rates now, however recent the stored ones are. */
     fun onRefresh() = refresh(force = true)
 
     /** Called after the screen has shown [CurrencyUiState.refreshMessage]. */
@@ -160,20 +141,16 @@ class CurrencyViewModel(
 
     private fun refresh(force: Boolean) {
         val state = _uiState.value
-        if (state.isRefreshing || state.homeCurrency.isEmpty()) return
+        if (state.isRefreshing) return
         _uiState.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
-            val outcome = rateRepository.refresh(state.homeCurrency, force)
+            val outcome = if (force) rateRepository.refresh() else rateRepository.refreshIfStale()
             _uiState.update {
                 it.copy(
                     isRefreshing = false,
                     now = clock(),
-                    // A silent "up to date" on screen open is expected; only a tap deserves a reply.
-                    refreshMessage = when {
-                        outcome.isFailure -> outcome
-                        force && outcome == RefreshOutcome.UP_TO_DATE -> outcome
-                        else -> null
-                    },
+                    // A tap always gets a reply; on screen open only a failure is worth one.
+                    refreshMessage = outcome?.takeIf { force || it != RefreshOutcome.UPDATED },
                 )
             }
         }
@@ -184,7 +161,7 @@ class CurrencyViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
-                CurrencyViewModel(container.rateRepository, container.settingsRepository.homeCurrency)
+                CurrencyViewModel(container.rateRepository)
             }
         }
     }

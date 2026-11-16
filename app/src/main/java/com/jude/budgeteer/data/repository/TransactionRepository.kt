@@ -1,6 +1,7 @@
 package com.jude.budgeteer.data.repository
 
 import android.database.SQLException
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.convertToHome
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionDao
@@ -22,8 +23,6 @@ class MissingRateException : Exception("No exchange rate for this currency")
  */
 class TransactionRepository(
     private val dao: TransactionDao,
-    /** Reads the current home currency; it can change in Settings. */
-    private val homeCurrency: suspend () -> String,
     private val now: () -> Instant = Instant::now,
 ) {
     /** Home-currency spending per category in [month]; categories with none are absent. */
@@ -34,9 +33,6 @@ class TransactionRepository(
     /** Expenses dated within [month], newest first. */
     fun observeMonth(month: YearMonth): Flow<List<TransactionEntity>> =
         dao.observeBetween(month.atDay(1), month.atEndOfMonth())
-
-    /** Total home-currency spending on expenses dated between [start] and [end] inclusive. */
-    suspend fun totalBetween(start: LocalDate, end: LocalDate): Long = dao.totalBetween(start, end)
 
     /** One expense, or null if it does not exist (for example, after deletion). */
     fun observe(id: Long): Flow<TransactionEntity?> = dao.observeById(id)
@@ -53,7 +49,7 @@ class TransactionRepository(
         date: LocalDate,
         note: String?,
     ): Result<Long> {
-        val conversion = conversionFor(amountMinor, currencyCode, quote, homeCurrency())
+        val conversion = conversionFor(amountMinor, currencyCode, quote)
             ?: return Result.failure(MissingRateException())
         return databaseCall {
             dao.insert(
@@ -61,7 +57,7 @@ class TransactionRepository(
                     amountMinor = amountMinor,
                     currencyCode = currencyCode,
                     convertedAmountMinor = conversion.amountMinor,
-                    homeCurrencyCode = conversion.homeCurrency,
+                    homeCurrencyCode = HOME_CURRENCY,
                     rateUsed = conversion.rate,
                     rateUpdatedAt = conversion.ratesFrom,
                     category = category,
@@ -89,17 +85,16 @@ class TransactionRepository(
     ): Result<Unit> {
         val conversion = if (currencyCode == existing.currencyCode) {
             Conversion(
-                amountMinor = if (currencyCode == existing.homeCurrencyCode) {
+                amountMinor = if (currencyCode == HOME_CURRENCY) {
                     amountMinor
                 } else {
-                    convertToHome(amountMinor, currencyCode, existing.homeCurrencyCode, existing.rateUsed)
+                    convertToHome(amountMinor, currencyCode, HOME_CURRENCY, existing.rateUsed)
                 },
                 rate = existing.rateUsed,
                 ratesFrom = existing.rateUpdatedAt,
-                homeCurrency = existing.homeCurrencyCode,
             )
         } else {
-            conversionFor(amountMinor, currencyCode, quote, homeCurrency())
+            conversionFor(amountMinor, currencyCode, quote)
                 ?: return Result.failure(MissingRateException())
         }
         return databaseCall {
@@ -108,7 +103,7 @@ class TransactionRepository(
                     amountMinor = amountMinor,
                     currencyCode = currencyCode,
                     convertedAmountMinor = conversion.amountMinor,
-                    homeCurrencyCode = conversion.homeCurrency,
+                    homeCurrencyCode = HOME_CURRENCY,
                     rateUsed = conversion.rate,
                     rateUpdatedAt = conversion.ratesFrom,
                     category = category,
@@ -126,21 +121,18 @@ class TransactionRepository(
         val amountMinor: Long,
         val rate: BigDecimal,
         val ratesFrom: Instant?,
-        val homeCurrency: String,
     )
 
     // Null when a foreign currency has no matching quote: the app never guesses a rate.
-    // The base check also catches a quote from before the home currency was changed.
-    private fun conversionFor(amountMinor: Long, currencyCode: String, quote: RateQuote?, home: String): Conversion? {
-        if (currencyCode == home) {
-            return Conversion(amountMinor, BigDecimal.ONE, null, home)
+    private fun conversionFor(amountMinor: Long, currencyCode: String, quote: RateQuote?): Conversion? {
+        if (currencyCode == HOME_CURRENCY) {
+            return Conversion(amountMinor, BigDecimal.ONE, null)
         }
-        if (quote == null || quote.baseCode != home || quote.currencyCode != currencyCode) return null
+        if (quote == null || quote.baseCode != HOME_CURRENCY || quote.currencyCode != currencyCode) return null
         return Conversion(
-            amountMinor = convertToHome(amountMinor, currencyCode, home, quote.rate),
+            amountMinor = convertToHome(amountMinor, currencyCode, HOME_CURRENCY, quote.rate),
             rate = quote.rate,
             ratesFrom = quote.ratesFrom,
-            homeCurrency = home,
         )
     }
 

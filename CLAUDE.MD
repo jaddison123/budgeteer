@@ -3,10 +3,10 @@
 ## What the app is
 An Android app that helps students manage a monthly budget. Students log expenses,
 set a monthly budget with optional per-category limits, and see where their money
-is going. Expenses can be entered in any currency (trips abroad, online purchases,
-or students whose home currency isn't GBP); live exchange rates convert them into
-the user's chosen home currency, which defaults to GBP. It is a coursework
-submission, so clarity and correctness matter more than feature count.
+is going. Expenses can be entered in any currency (trips abroad, online purchases);
+live exchange rates convert them into GBP, the app's fixed home currency, in which
+all totals, budgets and limits are kept. It is a coursework submission, so clarity
+and correctness matter more than feature count.
 
 ## Fixed technical constraints
 - Package / applicationId is already com.jude.budgeteer. Do not change it.
@@ -36,19 +36,23 @@ submission, so clarity and correctness matter more than feature count.
   the home currency plus the rate used, so past totals don't change when rates move.
 
 ## Screens
-1. Dashboard: this month's spending vs budget in the home currency, remaining amount,
+Four tabs in a bottom bar (Dashboard, Transactions, Currency, Settings). Add and
+Transaction detail are pushed on top of Transactions and hide the bottom bar.
+1. Dashboard: this month's spending vs budget in GBP, remaining amount,
    progress bar, a simple category breakdown chart drawn with Compose Canvas, and
-   categories that are over or close to their limit.
-2. Transactions: LazyColumn of the month's expenses, grouped by date, filter by category.
-   Foreign-currency items show both the original amount and the converted amount.
-3. Transaction detail / edit: view, edit, delete (with confirm dialog).
-4. Add transaction: amount, currency (defaults to home currency), category, date,
+   categories that are over or close (80%) to their limit.
+2. Transactions: LazyColumn of the month's expenses, grouped by date, filter by category,
+   month switcher. Foreign-currency items show both the original amount and the GBP amount.
+   Tapping an expense opens it as its own route (`TransactionDetailRoute(id)`).
+3. Transaction detail / edit: view, edit, delete (with confirm dialog); returns to the
+   list after delete or Up/Back. Back while editing discards the edit first.
+4. Add transaction: amount, currency (defaults to GBP), category, date,
    optional note, with validation. If a foreign currency is chosen, show the live
-   converted amount before saving.
-5. Currency: convert between the home currency and another currency, current rate
+   converted GBP amount before saving.
+5. Currency: convert between GBP and another currency, current rate
    and when it was fetched, small history chart from stored snapshots, manual refresh.
-6. Settings: home currency (default GBP), monthly budget, category limits,
-   notification toggles, About/attribution.
+6. Settings: monthly budget, category limits, budget alerts switch, About/attribution.
+   The home currency is not a setting; it is the `HOME_CURRENCY` constant (GBP).
 
 Default categories suited to students: Rent, Groceries, Eating out, Transport,
 Course materials, Social, Subscriptions, Other.
@@ -61,11 +65,16 @@ Course materials, Social, Subscriptions, Other.
   foreign-currency expense rather than guessing.
 - Errors are caught in the repository/ViewModel and turned into UiState fields,
   shown via Snackbar or inline message, never a crash or a silent failure.
-- Changing the home currency must be handled sensibly (ask me how before implementing).
-- Landscape: Transactions uses a list-detail two-pane layout on wide screens.
-- Notifications via WorkManager: budget threshold (e.g. 80% of monthly or category
-  budget) and an optional weekly spending summary. Request POST_NOTIFICATIONS at
-  runtime, at the moment it's needed, and handle refusal.
+- Landscape: every screen is single-pane and scrolls, so nothing is clipped.
+- Rates: downloaded when the stored GBP rates are older than 12 hours (on opening the
+  Currency screen, picking a foreign currency, or the daily job) or when the user taps
+  Refresh. Outcomes are UPDATED, OFFLINE or FAILED, each with a clear message.
+  API responses are validated (result, base, timestamps, rate range, numbers only)
+  before anything is stored.
+- Notifications via WorkManager: one budget alert when spending reaches 80% of the
+  monthly budget, at most once per month (remembered as a single "last alerted month"
+  preference). Category limits are dashboard warnings only. Request POST_NOTIFICATIONS
+  at runtime, when the user turns alerts on, and handle refusal.
 
 ## Security baseline (needed for the security review)
 - Permissions: INTERNET and POST_NOTIFICATIONS only.
@@ -109,7 +118,10 @@ Course materials, Social, Subscriptions, Other.
 3. Retrofit rates API, rate snapshots, foreign-currency expenses with conversion,
    Currency screen, offline fallback and error handling.
 4. Dashboard with budget progress, category limits and Canvas chart; Settings (DataStore).
-5. WorkManager daily sync, budget-threshold and weekly-summary notifications,
-   runtime permission flow.
-6. Landscape two-pane layout, polish, empty/error states review, unit tests.
+5. WorkManager daily sync, budget-threshold notification, runtime permission flow.
+6. Landscape support, polish, empty/error states review, unit tests.
 7. Security hardening (backup rules, network config, R8), final review pass.
+8. Simplification (done): expense detail as a navigation route instead of a two-pane
+   layout; fixed GBP home currency; weekly summary removed; single monthly budget
+   alert; 12-hour rate refresh with three outcomes (database v3 drops
+   rates.nextUpdateAt via AutoMigration).

@@ -41,7 +41,6 @@ data class RatesResponse(
 data class ValidRates(
     val baseCode: String,
     val providerUpdatedAt: Instant,
-    val nextUpdateAt: Instant,
     /** Excludes the base currency itself. */
     val rates: Map<String, BigDecimal>,
 )
@@ -64,7 +63,8 @@ fun RatesResponse.validate(requestedBase: String): ValidRates {
     if (result != "success") throw InvalidRatesException("result=$result error=$errorType")
     if (baseCode != requestedBase) throw InvalidRatesException("base $baseCode, wanted $requestedBase")
     val last = lastUpdateUnix?.takeIf { it > 0 } ?: throw InvalidRatesException("missing update time")
-    val next = nextUpdateUnix?.takeIf { it >= last } ?: throw InvalidRatesException("bad next update time")
+    // Not stored, but an envelope whose next update precedes its last one isn't trustworthy.
+    if (nextUpdateUnix == null || nextUpdateUnix < last) throw InvalidRatesException("bad next update time")
 
     val valid = rates.orEmpty()
         .filterKeys { it != requestedBase && isSupportedCurrency(it) }
@@ -75,7 +75,6 @@ fun RatesResponse.validate(requestedBase: String): ValidRates {
     return ValidRates(
         baseCode = requestedBase,
         providerUpdatedAt = Instant.ofEpochSecond(last),
-        nextUpdateAt = Instant.ofEpochSecond(next),
         rates = valid,
     )
 }

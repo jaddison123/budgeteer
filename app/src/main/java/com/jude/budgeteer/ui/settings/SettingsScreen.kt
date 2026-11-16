@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,19 +45,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.BuildConfig
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmount
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.repository.Settings
-import com.jude.budgeteer.ui.currency.CurrencyField
 import com.jude.budgeteer.ui.currency.RatesAttribution
-import com.jude.budgeteer.ui.currency.currencyName
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
 import com.jude.budgeteer.ui.transactions.labelRes
@@ -97,9 +94,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
     SettingsContent(
         state = state,
         actions = SettingsActions(
-            onHomeCurrencySelected = viewModel::onHomeCurrencySelected,
-            onHomeCurrencyConfirm = viewModel::onHomeCurrencyConfirm,
-            onHomeCurrencyDismiss = viewModel::onHomeCurrencyDismiss,
             onBudgetClick = viewModel::onBudgetClick,
             onLimitClick = viewModel::onLimitClick,
             onDialogTextChange = viewModel::onDialogTextChange,
@@ -107,8 +101,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
             onDialogRemove = viewModel::onDialogRemove,
             onDialogDismiss = viewModel::onDialogDismiss,
             onMessageShown = viewModel::onMessageShown,
-            onNotificationToggle = { kind, enabled ->
-                viewModel.onNotificationToggle(kind, enabled, hasNotificationPermission(context))
+            onBudgetAlertsToggle = { enabled ->
+                viewModel.onBudgetAlertsToggle(enabled, hasNotificationPermission(context))
             },
             onOpenNotificationSettings = {
                 context.startActivity(
@@ -120,11 +114,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
     )
 }
 
-/** Callbacks for [SettingsContent], grouped because the screen has several dialogs. */
+/** Callbacks for [SettingsContent], grouped because the screen has many rows and a dialog. */
 data class SettingsActions(
-    val onHomeCurrencySelected: (String) -> Unit,
-    val onHomeCurrencyConfirm: () -> Unit,
-    val onHomeCurrencyDismiss: () -> Unit,
     val onBudgetClick: () -> Unit,
     val onLimitClick: (Category) -> Unit,
     val onDialogTextChange: (String) -> Unit,
@@ -132,7 +123,7 @@ data class SettingsActions(
     val onDialogRemove: () -> Unit,
     val onDialogDismiss: () -> Unit,
     val onMessageShown: () -> Unit,
-    val onNotificationToggle: (NotificationKind, Boolean) -> Unit,
+    val onBudgetAlertsToggle: (Boolean) -> Unit,
     val onOpenNotificationSettings: () -> Unit,
 )
 
@@ -145,10 +136,7 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val messageText = state.message?.let { message ->
-        val main = stringResource(message.text, *message.args.toTypedArray())
-        message.detail?.let { stringResource(R.string.message_with_detail, main, stringResource(it)) } ?: main
-    }
+    val messageText = state.message?.let { stringResource(it) }
     LaunchedEffect(messageText) {
         if (messageText != null) {
             snackbarHostState.showSnackbar(messageText)
@@ -171,7 +159,6 @@ fun SettingsContent(
             return@Scaffold
         }
         val settings = state.settings
-        val currency = settings.homeCurrency
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -179,39 +166,9 @@ fun SettingsContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             SectionHeader(R.string.settings_section_money)
-            Column(
-                modifier = Modifier.padding(horizontal = Spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                CurrencyField(
-                    selected = currency,
-                    currencies = state.currencies,
-                    onSelect = actions.onHomeCurrencySelected,
-                    label = stringResource(R.string.field_home_currency),
-                )
-                val changingTo = state.changingTo
-                if (changingTo != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(
-                            text = stringResource(R.string.home_currency_converting, changingTo),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.home_currency_help),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
             SettingRow(
                 title = stringResource(R.string.setting_monthly_budget),
-                value = settings.monthlyBudgetMinor?.let { formatAmount(it, currency) }
+                value = settings.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
                     ?: stringResource(R.string.value_not_set),
                 onClick = actions.onBudgetClick,
             )
@@ -227,7 +184,7 @@ fun SettingsContent(
             val budget = settings.monthlyBudgetMinor
             if (budget != null && state.limitsTotalMinor > budget) {
                 Text(
-                    text = stringResource(R.string.limits_exceed_budget, formatAmount(state.limitsTotalMinor, currency)),
+                    text = stringResource(R.string.limits_exceed_budget, formatAmount(state.limitsTotalMinor, HOME_CURRENCY)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
@@ -236,7 +193,7 @@ fun SettingsContent(
             Category.entries.forEach { category ->
                 SettingRow(
                     title = stringResource(category.labelRes),
-                    value = settings.categoryLimits[category]?.let { formatAmount(it, currency) }
+                    value = settings.categoryLimits[category]?.let { formatAmount(it, HOME_CURRENCY) }
                         ?: stringResource(R.string.value_no_limit),
                     onClick = { actions.onLimitClick(category) },
                 )
@@ -248,13 +205,7 @@ fun SettingsContent(
                 title = R.string.setting_budget_alerts,
                 description = R.string.setting_budget_alerts_help,
                 checked = settings.budgetAlertsEnabled,
-                onCheckedChange = { actions.onNotificationToggle(NotificationKind.BUDGET_ALERTS, it) },
-            )
-            SwitchRow(
-                title = R.string.setting_weekly_summary,
-                description = R.string.setting_weekly_summary_help,
-                checked = settings.weeklySummaryEnabled,
-                onCheckedChange = { actions.onNotificationToggle(NotificationKind.WEEKLY_SUMMARY, it) },
+                onCheckedChange = actions.onBudgetAlertsToggle,
             )
             NotificationWarning(state, actions.onOpenNotificationSettings)
 
@@ -272,20 +223,7 @@ fun SettingsContent(
         }
     }
 
-    state.dialog?.let { dialog -> AmountDialog(dialog, settings = state.settings, actions = actions) }
-    state.pendingHomeCurrency?.let { code ->
-        AlertDialog(
-            onDismissRequest = actions.onHomeCurrencyDismiss,
-            title = { Text(stringResource(R.string.home_currency_confirm_title, code)) },
-            text = { Text(stringResource(R.string.home_currency_confirm_message, currencyName(code))) },
-            confirmButton = {
-                TextButton(onClick = actions.onHomeCurrencyConfirm) { Text(stringResource(R.string.action_switch)) }
-            },
-            dismissButton = {
-                TextButton(onClick = actions.onHomeCurrencyDismiss) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
+    state.dialog?.let { dialog -> AmountDialog(dialog, actions = actions) }
 }
 
 @Composable
@@ -350,7 +288,7 @@ private fun AboutLine(text: String) {
 }
 
 @Composable
-private fun AmountDialog(dialog: AmountDialogState, settings: Settings, actions: SettingsActions) {
+private fun AmountDialog(dialog: AmountDialogState, actions: SettingsActions) {
     val title = when (val target = dialog.target) {
         BudgetTarget.Monthly -> stringResource(R.string.setting_monthly_budget)
         is BudgetTarget.Limit -> stringResource(R.string.limit_dialog_title, stringResource(target.category.labelRes))
@@ -363,7 +301,7 @@ private fun AmountDialog(dialog: AmountDialogState, settings: Settings, actions:
                 value = dialog.text,
                 onValueChange = actions.onDialogTextChange,
                 label = { Text(stringResource(R.string.field_amount)) },
-                suffix = { Text(settings.homeCurrency) },
+                suffix = { Text(HOME_CURRENCY) },
                 isError = dialog.error != null,
                 supportingText = dialog.error?.let { { Text(stringResource(it)) } },
                 singleLine = true,
@@ -393,17 +331,14 @@ private fun SettingsContentPreview() {
             state = SettingsUiState(
                 isLoading = false,
                 settings = Settings(
-                    homeCurrency = "GBP",
                     monthlyBudgetMinor = 60_000,
                     categoryLimits = mapOf(Category.GROCERIES to 20_000, Category.EATING_OUT to 5_000),
                 ),
-                currencies = listOf("EUR", "GBP", "USD"),
             ),
             actions = SettingsActions(
-                onHomeCurrencySelected = {}, onHomeCurrencyConfirm = {}, onHomeCurrencyDismiss = {},
                 onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
                 onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
-                onNotificationToggle = { _, _ -> }, onOpenNotificationSettings = {},
+                onBudgetAlertsToggle = {}, onOpenNotificationSettings = {},
             ),
         )
     }

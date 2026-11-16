@@ -28,18 +28,6 @@ interface TransactionDao {
     )
     fun observeCategoryTotals(start: LocalDate, end: LocalDate): Flow<List<CategoryTotal>>
 
-    /** Total home-currency spending for expenses dated between [start] and [end]; 0 if none. */
-    @Query("SELECT COALESCE(SUM(convertedAmountMinor), 0) FROM transactions WHERE date BETWEEN :start AND :end")
-    suspend fun totalBetween(start: LocalDate, end: LocalDate): Long
-
-    /** Every stored expense; used when converting them all to a new home currency. */
-    @Query("SELECT * FROM transactions")
-    suspend fun getAll(): List<TransactionEntity>
-
-    /** Replaces several expenses at once. */
-    @Update
-    suspend fun updateAll(transactions: List<TransactionEntity>)
-
     /** One expense, or null once it has been deleted. */
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observeById(id: Long): Flow<TransactionEntity?>

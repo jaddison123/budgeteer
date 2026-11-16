@@ -21,3 +21,7 @@ data object SettingsRoute
 /** Form for logging a new expense. */
 @Serializable
 data object AddTransactionRoute
+
+/** One expense, shown full screen with edit and delete. */
+@Serializable
+data class TransactionDetailRoute(val id: Long)

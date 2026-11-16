@@ -1,11 +1,9 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,11 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.local.Category
@@ -93,15 +91,6 @@ fun AddTransactionContent(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        if (state.isLoading) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
-            return@Scaffold
-        }
         TransactionFormFields(
             form = state.form,
             conversion = state.conversion,
@@ -123,10 +112,14 @@ fun AddTransactionContent(
     }
 }
 
-/** Top-bar back arrow shared by the screens pushed on top of the Transactions tab. */
+/**
+ * Top-bar back arrow shared by the screens pushed on top of the Transactions tab.
+ * dropUnlessResumed ignores a second tap while the screen is already leaving, which would
+ * otherwise pop the Transactions tab too and land on the Dashboard.
+ */
 @Composable
 internal fun UpButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+    IconButton(onClick = dropUnlessResumed(block = onClick)) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = stringResource(R.string.action_navigate_up),
@@ -142,9 +135,8 @@ private fun AddTransactionContentPreview() {
         AddTransactionContent(
             state = AddTransactionUiState(
                 form = TransactionFormState(currencyCode = "GBP", date = today),
-                conversion = ConversionState(homeCurrency = "GBP", currencies = listOf("GBP")),
+                conversion = ConversionState(currencies = listOf("GBP")),
                 today = today,
-                isLoading = false,
             ),
             onNavigateUp = {},
             onAmountChange = {},

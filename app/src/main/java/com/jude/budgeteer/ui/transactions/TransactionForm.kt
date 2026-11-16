@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.ParsedAmount
 import com.jude.budgeteer.data.convertToHome
 import com.jude.budgeteer.data.formatAmount
@@ -228,7 +229,7 @@ fun TransactionFormFields(
             label = stringResource(R.string.field_currency),
             errorRes = form.errors.currency,
         )
-        if (form.currencyCode != conversion.homeCurrency) {
+        if (form.currencyCode != HOME_CURRENCY) {
             ConversionPreview(form = form, conversion = conversion, today = today)
         }
 
@@ -292,11 +293,10 @@ fun TransactionFormFields(
 }
 
 /**
- * What the form needs to know about currencies: the choices, the home currency, and the rate
- * for the selected currency (null if none has ever been downloaded).
+ * What the form needs to know about currencies: the choices and the rate for the selected
+ * currency (null if none has ever been downloaded).
  */
 data class ConversionState(
-    val homeCurrency: String,
     val currencies: List<String>,
     val quote: RateQuote? = null,
     val isFetchingRate: Boolean = false,
@@ -329,9 +329,9 @@ private fun ConversionPreview(form: TransactionFormState, conversion: Conversion
     val parsed = parseAmount(form.amountText, form.currencyCode)
     Column {
         if (parsed is ParsedAmount.Valid) {
-            val converted = convertToHome(parsed.minor, form.currencyCode, conversion.homeCurrency, quote.rate)
+            val converted = convertToHome(parsed.minor, form.currencyCode, HOME_CURRENCY, quote.rate)
             Text(
-                text = stringResource(R.string.conversion_preview, formatAmount(converted, conversion.homeCurrency)),
+                text = stringResource(R.string.conversion_preview, formatAmount(converted, HOME_CURRENCY)),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -449,7 +449,6 @@ private fun TransactionFormFieldsPreview() {
                 errors = TransactionFormErrors(category = R.string.error_category_required),
             ),
             conversion = ConversionState(
-                homeCurrency = "GBP",
                 currencies = listOf("EUR", "GBP", "USD"),
                 quote = RateQuote(
                     baseCode = "GBP",

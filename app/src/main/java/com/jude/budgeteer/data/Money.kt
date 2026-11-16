@@ -7,6 +7,12 @@ import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
 
+/**
+ * The currency every total, budget and limit is kept in. Fixed to GBP because the app is
+ * written for UK students; expenses paid in other currencies are converted into it.
+ */
+const val HOME_CURRENCY = "GBP"
+
 /** Outcome of reading an amount the user typed. */
 sealed interface ParsedAmount {
     /** A well-formed, non-negative amount in minor units. */

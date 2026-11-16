@@ -14,8 +14,8 @@ class BudgeteerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        // Channels must exist before anything is posted; creating them again is a no-op.
-        BudgetNotifier(this).createChannels()
+        // The channel must exist before anything is posted; creating it again is a no-op.
+        BudgetNotifier(this).createChannel()
         container.workScheduler.scheduleDailySync()
     }
 }

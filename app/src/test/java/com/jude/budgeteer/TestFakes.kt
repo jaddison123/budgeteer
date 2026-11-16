@@ -23,9 +23,6 @@ class FakeTransactionDao : TransactionDao {
     val rows = MutableStateFlow<List<TransactionEntity>>(emptyList())
     private var nextId = 1L
 
-    private fun between(start: LocalDate, end: LocalDate) =
-        rows.value.filter { it.date in start..end }
-
     override fun observeBetween(start: LocalDate, end: LocalDate): Flow<List<TransactionEntity>> =
         rows.map { all ->
             all.filter { it.date in start..end }
@@ -38,13 +35,6 @@ class FakeTransactionDao : TransactionDao {
                 .groupBy { it.category }
                 .map { (category, items) -> CategoryTotal(category, items.sumOf { it.convertedAmountMinor }) }
         }
-
-    override suspend fun totalBetween(start: LocalDate, end: LocalDate): Long =
-        between(start, end).sumOf { it.convertedAmountMinor }
-
-    override suspend fun getAll(): List<TransactionEntity> = rows.value
-
-    override suspend fun updateAll(transactions: List<TransactionEntity>) = transactions.forEach { update(it) }
 
     override fun observeById(id: Long): Flow<TransactionEntity?> = rows.map { all -> all.firstOrNull { it.id == id } }
 
@@ -81,9 +71,6 @@ class FakeRateDao : RateDao {
 
     override fun observeCurrencyCodes(base: String): Flow<List<String>> =
         rows.map { all -> all.filter { it.baseCode == base }.map { it.currencyCode }.distinct() }
-
-    override suspend fun latestRatesFor(base: String): List<RateEntity> =
-        rows.value.filter { it.baseCode == base }.groupBy { it.currencyCode }.map { (_, list) -> list.maxBy { it.date } }
 
     override suspend fun latestFetch(base: String): RateEntity? =
         rows.value.filter { it.baseCode == base }.maxByOrNull { it.fetchedAt }

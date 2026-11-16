@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -49,20 +51,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Expense detail: connects [TransactionDetailViewModel] to [TransactionDetailContent]. Shown
- * full screen on narrow layouts and as the right-hand pane on wide ones. The ViewModel is
- * keyed by [transactionId], so an edit in progress survives rotation in either layout.
+ * Expense detail destination: connects [TransactionDetailViewModel] to
+ * [TransactionDetailContent]. The ViewModel is scoped to this back-stack entry, so an edit
+ * in progress survives rotation; [onNavigateUp] returns to the list, including after a delete.
  */
 @Composable
 fun TransactionDetailScreen(
-    transactionId: Long,
     onNavigateUp: () -> Unit,
-    modifier: Modifier = Modifier,
-    showUpButton: Boolean = true,
-    viewModel: TransactionDetailViewModel = viewModel(
-        key = "detail-$transactionId",
-        factory = TransactionDetailViewModel.factory(transactionId),
-    ),
+    viewModel: TransactionDetailViewModel = viewModel(factory = TransactionDetailViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -72,8 +68,6 @@ fun TransactionDetailScreen(
 
     TransactionDetailContent(
         state = state,
-        showUpButton = showUpButton,
-        modifier = modifier,
         actions = TransactionDetailActions(
             onNavigateUp = onNavigateUp,
             onEditClick = viewModel::onEditClick,
@@ -123,8 +117,6 @@ fun TransactionDetailContent(
     state: TransactionDetailUiState,
     actions: TransactionDetailActions,
     modifier: Modifier = Modifier,
-    /** False in the two-pane layout, where the list is already visible beside the detail. */
-    showUpButton: Boolean = true,
 ) {
     val isEditing = state.editForm != null
     // In edit mode, system Back cancels the edit instead of leaving the screen.
@@ -155,7 +147,7 @@ fun TransactionDetailContent(
                         IconButton(onClick = actions.onCancelEdit) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel_edit))
                         }
-                    } else if (showUpButton) {
+                    } else {
                         UpButton(onClick = actions.onNavigateUp)
                     }
                 },
@@ -200,7 +192,8 @@ fun TransactionDetailContent(
                 today = state.today,
                 modifier = contentModifier,
             )
-            else -> TransactionDetails(transaction, contentModifier)
+            // Scrolls so a long note is never clipped in landscape.
+            else -> TransactionDetails(transaction, contentModifier.verticalScroll(rememberScrollState()))
         }
     }
 
@@ -292,7 +285,7 @@ private fun TransactionDetailContentPreview() {
         TransactionDetailContent(
             state = TransactionDetailUiState(
                 today = LocalDate.of(2026, 11, 15),
-                conversion = ConversionState(homeCurrency = "GBP", currencies = listOf("GBP")),
+                conversion = ConversionState(currencies = listOf("GBP")),
                 isLoading = false,
                 transaction = TransactionEntity(
                     id = 1,

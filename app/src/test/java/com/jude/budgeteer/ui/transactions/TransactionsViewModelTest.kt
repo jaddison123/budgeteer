@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.lifecycle.SavedStateHandle
 import com.jude.budgeteer.FakeTransactionDao
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
@@ -16,7 +15,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,12 +23,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** The Transactions list: grouping, filtering, month navigation and the selected expense. */
+/** The Transactions list: grouping, filtering and month navigation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionsViewModelTest {
 
     private val dao = FakeTransactionDao()
-    private val repository = TransactionRepository(dao, homeCurrency = { "GBP" })
+    private val repository = TransactionRepository(dao)
     private var today = LocalDate.of(2026, 11, 15)
 
     @Before
@@ -57,8 +55,8 @@ class TransactionsViewModelTest {
     )
 
     // uiState only runs while collected (WhileSubscribed), as it would with a visible screen.
-    private fun TestScope.createViewModel(handle: SavedStateHandle = SavedStateHandle()) =
-        TransactionsViewModel(repository, handle, clock = { today }).also { viewModel ->
+    private fun TestScope.createViewModel() =
+        TransactionsViewModel(repository, clock = { today }).also { viewModel ->
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         }
 
@@ -108,18 +106,6 @@ class TransactionsViewModelTest {
         assertEquals(YearMonth.of(2026, 10), october.month)
         assertTrue(october.canGoToNextMonth)
         assertEquals(listOf(1L), october.days.single().transactions.map { it.id })
-    }
-
-    @Test
-    fun `selection survives the ViewModel being recreated`() = runTest {
-        val handle = SavedStateHandle()
-        createViewModel(handle).onTransactionSelected(7)
-
-        val recreated = createViewModel(handle)
-        assertEquals(7L, recreated.uiState.value.selectedId)
-
-        recreated.onSelectionCleared()
-        assertNull(recreated.uiState.value.selectedId)
     }
 
     @Test

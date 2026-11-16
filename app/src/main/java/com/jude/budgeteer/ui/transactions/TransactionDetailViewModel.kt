@@ -1,21 +1,25 @@
 package com.jude.budgeteer.ui.transactions
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.toRoute
 import com.jude.budgeteer.BudgeteerApplication
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmountForInput
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
+import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,27 +54,24 @@ data class TransactionDetailUiState(
 /** Loads one expense and handles editing and deleting it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionDetailViewModel(
-    private val transactionId: Long,
+    savedStateHandle: SavedStateHandle,
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
-    homeCurrency: Flow<String>,
     /** Called after edits are saved; the app uses it to check budgets for alerts. */
     private val onExpenseSaved: () -> Unit = {},
     today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
-    // The home currency is empty until settings load; it is only needed once editing starts.
+    // Navigation puts the route's arguments in the SavedStateHandle, so the id also
+    // survives the process being killed while this screen is open.
+    private val transactionId = savedStateHandle.toRoute<TransactionDetailRoute>().id
+
     private val _uiState = MutableStateFlow(
-        TransactionDetailUiState(
-            today = today(),
-            conversion = ConversionState(homeCurrency = "", currencies = emptyList()),
-        ),
+        TransactionDetailUiState(today = today(), conversion = ConversionState(currencies = emptyList())),
     )
 
     /** Current screen state. */
     val uiState: StateFlow<TransactionDetailUiState> = _uiState.asStateFlow()
-
-    private val home: String get() = _uiState.value.conversion.homeCurrency
 
     init {
         viewModelScope.launch {
@@ -90,20 +91,16 @@ class TransactionDetailViewModel(
                 }
         }
         viewModelScope.launch {
-            homeCurrency.collect { code -> updateConversion { it.copy(homeCurrency = code) } }
-        }
-        viewModelScope.launch {
-            homeCurrency
-                .flatMapLatest { code -> rateRepository.observeCurrencies(code) }
-                .catch { emit(listOf(home)) }
+            rateRepository.observeCurrencies()
+                .catch { emit(listOf(HOME_CURRENCY)) }
                 .collect { codes -> updateConversion { it.copy(currencies = codes) } }
         }
         // While editing, follow the latest stored rate for whichever currency is selected.
         viewModelScope.launch {
-            _uiState.map { it.conversion.homeCurrency to it.editForm?.currencyCode }
+            _uiState.map { it.editForm?.currencyCode }
                 .distinctUntilChanged()
-                .flatMapLatest { (base, code) ->
-                    if (code == null || base.isEmpty() || code == base) flowOf(null) else rateRepository.observeRate(base, code)
+                .flatMapLatest { code ->
+                    if (code == null) flowOf(null) else rateRepository.observeRate(code)
                 }
                 .catch { emit(null) }
                 .collect { latest -> _uiState.update { it.withQuote(latest) } }
@@ -113,7 +110,6 @@ class TransactionDetailViewModel(
     /** Switches to edit mode, starting from the stored values. */
     fun onEditClick() {
         val transaction = _uiState.value.transaction ?: return
-        if (home.isEmpty()) return
         _uiState.update {
             it.copy(
                 editForm = TransactionFormState(
@@ -148,7 +144,7 @@ class TransactionDetailViewModel(
             ).withQuote(null)
         }
         val original = _uiState.value.transaction?.currencyCode
-        if (code != home && code != original) fetchRates()
+        if (code != HOME_CURRENCY && code != original) fetchRates()
     }
 
     /** Sets the chosen category. */
@@ -176,7 +172,7 @@ class TransactionDetailViewModel(
         val existing = state.transaction ?: return
         val form = state.editForm ?: return
         if (state.isSaving) return
-        val hasRate = form.currencyCode == state.conversion.homeCurrency ||
+        val hasRate = form.currencyCode == HOME_CURRENCY ||
             form.currencyCode == existing.currencyCode ||
             state.conversion.quote?.currencyCode == form.currencyCode
 
@@ -234,10 +230,9 @@ class TransactionDetailViewModel(
     }
 
     private fun fetchRates() {
-        val base = home
         updateConversion { it.copy(isFetchingRate = true) }
         viewModelScope.launch {
-            rateRepository.refresh(base)
+            rateRepository.refreshIfStale()
             updateConversion { it.copy(isFetchingRate = false) }
         }
     }
@@ -272,15 +267,14 @@ class TransactionDetailViewModel(
         _uiState.update { it.copy(conversion = change(it.conversion)) }
 
     companion object {
-        /** Builds the ViewModel for one expense; each id gets its own instance. */
-        fun factory(transactionId: Long) = viewModelFactory {
+        /** Builds the ViewModel for the expense named in the current [TransactionDetailRoute]. */
+        val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
                 TransactionDetailViewModel(
-                    transactionId = transactionId,
+                    savedStateHandle = createSavedStateHandle(),
                     transactionRepository = container.transactionRepository,
                     rateRepository = container.rateRepository,
-                    homeCurrency = container.settingsRepository.homeCurrency,
                     onExpenseSaved = container.workScheduler::checkBudgetsSoon,
                 )
             }

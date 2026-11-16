@@ -4,7 +4,7 @@
 
     <!-- Needed only to download exchange rates from open.er-api.com (HTTPS). -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Budget alerts and the weekly summary; requested only when the user turns one on. -->
+    <!-- The monthly budget alert; requested only when the user turns alerts on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
         WorkManager declares this for long-running foreground work, which the app never

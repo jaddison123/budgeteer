@@ -10,7 +10,6 @@ import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -39,14 +38,9 @@ class AddTransactionViewModelTest {
     private val transactionDao = FakeTransactionDao()
     private val rateDao = FakeRateDao()
     private val api = FakeExchangeRateApi()
-    private val homeCurrency = MutableStateFlow("GBP")
     private var savedCallbacks = 0
 
-    private val transactionRepository = TransactionRepository(
-        dao = transactionDao,
-        homeCurrency = { homeCurrency.value },
-        now = { now },
-    )
+    private val transactionRepository = TransactionRepository(dao = transactionDao, now = { now })
     private val rateRepository = RateRepository(api, rateDao, clock = { now })
 
     @Before
@@ -64,7 +58,6 @@ class AddTransactionViewModelTest {
     private fun createViewModel() = AddTransactionViewModel(
         transactionRepository = transactionRepository,
         rateRepository = rateRepository,
-        homeCurrency = homeCurrency,
         onExpenseSaved = { savedCallbacks++ },
         today = { today },
     )
@@ -76,16 +69,14 @@ class AddTransactionViewModelTest {
             date = today,
             rate = BigDecimal(rate),
             providerUpdatedAt = ratesFrom,
-            // Still in the future, so the ViewModel's refresh won't go to the network.
-            nextUpdateAt = now.plusSeconds(3_600),
+            // Fetched just now, so the ViewModel's refresh won't go to the network.
             fetchedAt = now,
         )
     }
 
     @Test
-    fun `form starts in the home currency once settings load`() {
+    fun `form starts in GBP and today`() {
         val state = createViewModel().uiState.value
-        assertFalse(state.isLoading)
         assertEquals("GBP", state.form.currencyCode)
         assertEquals(today, state.form.date)
     }

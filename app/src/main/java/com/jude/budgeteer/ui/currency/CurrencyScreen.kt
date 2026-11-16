@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmount
 import com.jude.budgeteer.data.formatRate
 import com.jude.budgeteer.data.repository.RateQuote
@@ -141,7 +142,7 @@ fun CurrencyContent(
                 selected = state.targetCurrency,
                 currencies = state.currencies,
                 onSelect = onTargetCurrencyChange,
-                label = stringResource(R.string.field_compare_with, state.homeCurrency),
+                label = stringResource(R.string.field_compare_with, HOME_CURRENCY),
             )
             Converter(state, onAmountChange, onSwapDirection)
             HorizontalDivider()
@@ -313,11 +314,11 @@ private fun RateHistoryChart(history: List<RateQuote>) {
 private fun chartDate(instant: Instant): String =
     instant.atZone(ZoneId.systemDefault()).toLocalDate().format(chartDateFormatter)
 
-/** Snackbar text for a refresh result, including the age of the rates still being shown. */
+/** Snackbar text for a refresh result; a failure also says how old the rates still shown are. */
 @Composable
 private fun refreshMessageText(outcome: RefreshOutcome, quote: RateQuote?, today: LocalDate): String {
     val reason = stringResource(outcome.messageRes())
-    if (!outcome.isFailure || quote == null) return reason
+    if (outcome == RefreshOutcome.UPDATED || quote == null) return reason
     return stringResource(R.string.refresh_failed_with_fallback, reason, ratesFromText(quote.ratesFrom, today))
 }
 
@@ -337,7 +338,6 @@ private fun CurrencyContentPreview() {
     BudgeteerTheme {
         CurrencyContent(
             state = CurrencyUiState(
-                homeCurrency = "GBP",
                 targetCurrency = "USD",
                 today = today,
                 now = Instant.parse("2026-11-15T09:05:00Z"),
