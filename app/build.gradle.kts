@@ -24,9 +24,11 @@ android {
 
     buildTypes {
         release {
+            // R8 shrinks, optimises and obfuscates the whole app, including our own code and
+            // Retrofit/OkHttp. Room, WorkManager, Retrofit and kotlinx.serialization ship
+            // their own keep rules, so no project rules are needed.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
