@@ -18,80 +18,63 @@ import com.jude.budgeteer.data.percentOf
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private const val CHANNEL_BUDGET_ALERTS = "budget_alerts"
+private const val CHANNEL_ID = "budget_alerts"
 private const val BUDGET_ALERT_ID = 1
 
-private val monthNameFormatter = DateTimeFormatter.ofPattern("MMMM")
-
-/**
- * True if the app may post notifications right now: the runtime permission (Android 13+)
- * is granted and the user hasn't switched notifications off for the app in system settings.
- */
-fun notificationsAllowed(context: Context): Boolean = hasNotificationPermission(context) &&
-    NotificationManagerCompat.from(context).areNotificationsEnabled()
-
-/** True if POST_NOTIFICATIONS is granted, or not needed (before Android 13). */
-fun hasNotificationPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+fun hasNotificationPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+    return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
+}
 
-/** Builds and posts the app's notifications. Every post checks permission first. */
-class BudgetNotifier(private val context: Context) {
+// Also false if the user turned notifications off in system settings.
+fun notificationsAllowed(context: Context): Boolean =
+    hasNotificationPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Registers the budget alert channel, so users can control it in system settings. Safe to repeat. */
-    fun createChannel() {
-        NotificationManagerCompat.from(context).createNotificationChannel(
-            NotificationChannelCompat.Builder(CHANNEL_BUDGET_ALERTS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                .setName(context.getString(R.string.channel_budget_alerts))
-                .setDescription(context.getString(R.string.channel_budget_alerts_description))
-                .build(),
-        )
-    }
+fun createNotificationChannel(context: Context) {
+    val channel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+        .setName(context.getString(R.string.channel_budget_alerts))
+        .setDescription(context.getString(R.string.channel_budget_alerts_description))
+        .build()
+    NotificationManagerCompat.from(context).createNotificationChannel(channel)
+}
 
-    /**
-     * Posts the monthly budget alert; returns false if notifications aren't allowed, so the
-     * caller doesn't record it as sent.
-     */
-    fun showBudgetAlert(spentMinor: Long, budgetMinor: Long, month: YearMonth): Boolean {
-        val title = context.getString(
-            R.string.notif_budget_title,
-            percentOf(spentMinor, budgetMinor),
-            month.format(monthNameFormatter),
-        )
-        val text = context.getString(
-            R.string.notif_spent_of,
-            formatAmount(spentMinor, HOME_CURRENCY),
-            formatAmount(budgetMinor, HOME_CURRENCY),
-        )
-        return post(BUDGET_ALERT_ID, title, text)
-    }
+// Returns false if it couldn't be shown, so it isn't recorded as sent.
+fun showBudgetAlert(context: Context, spentMinor: Long, budgetMinor: Long, month: YearMonth): Boolean {
+    if (!notificationsAllowed(context)) return false
 
-    private fun post(id: Int, title: String, text: String): Boolean {
-        if (!notificationsAllowed(context)) return false
-        // Opens the app fresh on the Dashboard, where budget progress is shown.
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_BUDGET_ALERTS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-        // The permission can be revoked between the check above and this call.
-        return try {
-            NotificationManagerCompat.from(context).notify(id, notification)
-            true
-        } catch (e: SecurityException) {
-            false
-        }
+    val title = context.getString(
+        R.string.notif_budget_title,
+        percentOf(spentMinor, budgetMinor),
+        month.format(DateTimeFormatter.ofPattern("MMMM")),
+    )
+    val text = context.getString(
+        R.string.notif_spent_of,
+        formatAmount(spentMinor, HOME_CURRENCY),
+        formatAmount(budgetMinor, HOME_CURRENCY),
+    )
+    val intent = Intent(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        intent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+
+    // The permission could be revoked between the check above and here.
+    return try {
+        NotificationManagerCompat.from(context).notify(BUDGET_ALERT_ID, notification)
+        true
+    } catch (e: SecurityException) {
+        false
     }
 }

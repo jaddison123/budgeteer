@@ -1,6 +1,6 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.annotation.StringRes
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,18 +28,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.ParsedAmount
@@ -62,17 +60,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** Longest note accepted; enough for "Train to Leeds for interview" without becoming a diary. */
 const val NOTE_MAX_LENGTH = 200
-
-/** Window height below which the date picker's calendar grid doesn't fit. */
-private val CALENDAR_MIN_HEIGHT = 560.dp
-
-/** Upper limit in major units; anything above this is almost certainly a typing mistake. */
 private val MAX_AMOUNT = BigDecimal(1_000_000)
 
-/** User-facing label for each category. */
-@get:StringRes
 val Category.labelRes: Int
     get() = when (this) {
         Category.RENT -> R.string.category_rent
@@ -85,10 +75,7 @@ val Category.labelRes: Int
         Category.OTHER -> R.string.category_other
     }
 
-/**
- * What the user has typed into the add/edit form. The amount is kept as raw text so a
- * half-typed value such as "12." survives rotation unchanged.
- */
+// Amount is kept as text so something half-typed like "12." survives rotation.
 data class TransactionFormState(
     val amountText: String = "",
     val currencyCode: String,
@@ -99,41 +86,23 @@ data class TransactionFormState(
     val errors: TransactionFormErrors = TransactionFormErrors(),
 )
 
-/** One optional message per field; null means the field is fine. */
+// String resource ids, null when the field is fine.
 data class TransactionFormErrors(
-    @param:StringRes val amount: Int? = null,
-    @param:StringRes val currency: Int? = null,
-    @param:StringRes val category: Int? = null,
-    @param:StringRes val date: Int? = null,
+    val amount: Int? = null,
+    val currency: Int? = null,
+    val category: Int? = null,
+    val date: Int? = null,
 ) {
-    /** True when no field has an error. */
     val isEmpty: Boolean get() = amount == null && currency == null && category == null && date == null
 }
 
-/** A form that passed validation, ready to be saved. */
-data class ValidTransaction(
-    val amountMinor: Long,
-    val currencyCode: String,
-    val category: Category,
-    val date: LocalDate,
-    val note: String?,
+data class ConversionState(
+    val currencies: List<String>,
+    val quote: RateQuote? = null,
+    val isFetchingRate: Boolean = false,
 )
 
-/** Result of [validate]: either a saveable transaction or the errors to show. */
-sealed interface FormValidation {
-    /** Every field is acceptable. */
-    data class Valid(val transaction: ValidTransaction) : FormValidation
-
-    /** At least one field needs fixing. */
-    data class Invalid(val errors: TransactionFormErrors) : FormValidation
-}
-
-/**
- * Problem with a typed money amount, or null if it is acceptable: present, a number, no
- * more decimal places than [currencyCode] has, above zero and at most 1,000,000. Shared by
- * the expense form and the budget and limit dialogs so they accept exactly the same input.
- */
-@StringRes
+// Also used by the budget and limit dialogs in Settings.
 fun amountInputError(text: String, currencyCode: String): Int? {
     val parsed = parseAmount(text, currencyCode)
     return when {
@@ -146,52 +115,25 @@ fun amountInputError(text: String, currencyCode: String): Int? {
     }
 }
 
-/**
- * Checks every field and reports all problems at once, so the user can fix them in one pass.
- * [today] is passed in so the future-date rule can be tested. [hasRate] is false when the
- * chosen currency needs conversion but no rate has ever been downloaded for it; saving is
- * then refused rather than guessing a rate.
- */
-fun TransactionFormState.validate(today: LocalDate, hasRate: Boolean): FormValidation {
-    val parsed = parseAmount(amountText, currencyCode)
-    val amountError = amountInputError(amountText, currencyCode)
-    val errors = TransactionFormErrors(
-        amount = amountError,
-        currency = if (hasRate) null else R.string.error_rate_missing,
-        category = if (category == null) R.string.error_category_required else null,
-        date = if (date.isAfter(today)) R.string.error_date_future else null,
-    )
-    if (!errors.isEmpty || category == null || parsed !is ParsedAmount.Valid) {
-        return FormValidation.Invalid(errors)
-    }
-    return FormValidation.Valid(
-        ValidTransaction(
-            amountMinor = parsed.minor,
-            currencyCode = currencyCode,
-            category = category,
-            date = date,
-            note = sanitiseNote(note),
-        ),
-    )
-}
+// hasRate is false for a foreign currency we have no rate for; saving is blocked then.
+fun TransactionFormState.validate(today: LocalDate, hasRate: Boolean) = TransactionFormErrors(
+    amount = amountInputError(amountText, currencyCode),
+    currency = if (hasRate) null else R.string.error_rate_missing,
+    category = if (category == null) R.string.error_category_required else null,
+    date = if (date.isAfter(today)) R.string.error_date_future else null,
+)
 
-/**
- * Cleans a note before it is stored: control characters are removed (they can come in
- * through paste), whitespace is trimmed, the length is capped, and an empty note becomes null.
- */
+// Removes control characters that can come in through paste.
 fun sanitiseNote(raw: String): String? =
     raw.filterNot { it.isISOControl() }.trim().take(NOTE_MAX_LENGTH).ifEmpty { null }
 
-/**
- * Fields shared by the add and edit screens, plus the save button. Stateless: every change
- * goes back to the ViewModel through the callbacks.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionFormFields(
     form: TransactionFormState,
     conversion: ConversionState,
     isSaving: Boolean,
+    today: LocalDate,
     onAmountChange: (String) -> Unit,
     onCurrencyChange: (String) -> Unit,
     onCategoryChange: (Category) -> Unit,
@@ -200,7 +142,6 @@ fun TransactionFormFields(
     onDatePickerDismiss: () -> Unit,
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
-    today: LocalDate,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -215,10 +156,7 @@ fun TransactionFormFields(
             isError = form.errors.amount != null,
             supportingText = form.errors.amount?.let { { Text(stringResource(it)) } },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Decimal,
-                imeAction = ImeAction.Next,
-            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -230,14 +168,10 @@ fun TransactionFormFields(
             errorRes = form.errors.currency,
         )
         if (form.currencyCode != HOME_CURRENCY) {
-            ConversionPreview(form = form, conversion = conversion, today = today)
+            ConversionPreview(form, conversion, today)
         }
 
-        CategoryField(
-            selected = form.category,
-            errorRes = form.errors.category,
-            onCategoryChange = onCategoryChange,
-        )
+        CategoryField(form.category, form.errors.category, onCategoryChange)
 
         OutlinedTextField(
             value = form.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)),
@@ -246,10 +180,7 @@ fun TransactionFormFields(
             label = { Text(stringResource(R.string.field_date)) },
             trailingIcon = {
                 IconButton(onClick = onDateClick) {
-                    Icon(
-                        imageVector = Icons.Filled.DateRange,
-                        contentDescription = stringResource(R.string.action_choose_date),
-                    )
+                    Icon(Icons.Filled.DateRange, contentDescription = stringResource(R.string.action_choose_date))
                 }
             },
             isError = form.errors.date != null,
@@ -262,9 +193,7 @@ fun TransactionFormFields(
             value = form.note,
             onValueChange = onNoteChange,
             label = { Text(stringResource(R.string.field_note)) },
-            supportingText = {
-                Text(stringResource(R.string.note_counter, form.note.length, NOTE_MAX_LENGTH))
-            },
+            supportingText = { Text(stringResource(R.string.note_counter, form.note.length, NOTE_MAX_LENGTH)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
@@ -273,61 +202,39 @@ fun TransactionFormFields(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Button(
-            onClick = onSave,
-            enabled = !isSaving,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        Button(onClick = onSave, enabled = !isSaving, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.action_save))
         }
     }
 
     if (form.showDatePicker) {
-        TransactionDatePickerDialog(
-            initial = form.date,
-            today = today,
-            onDateSelected = onDateSelected,
-            onDismiss = onDatePickerDismiss,
-        )
+        ExpenseDatePicker(form.date, today, onDateSelected, onDatePickerDismiss)
     }
 }
 
-/**
- * What the form needs to know about currencies: the choices and the rate for the selected
- * currency (null if none has ever been downloaded).
- */
-data class ConversionState(
-    val currencies: List<String>,
-    val quote: RateQuote? = null,
-    val isFetchingRate: Boolean = false,
-)
-
-/**
- * Live home-currency value of the amount being typed, the rate behind it and its age, or an
- * explanation when no rate exists. Uses the same conversion as saving, so the preview and
- * the stored amount always agree.
- */
+// Uses the same conversion as saving, so the preview always matches what gets stored.
 @Composable
 private fun ConversionPreview(form: TransactionFormState, conversion: ConversionState, today: LocalDate) {
     val quote = conversion.quote
     if (quote == null) {
-        Text(
-            text = if (conversion.isFetchingRate) {
-                stringResource(R.string.rate_fetching)
-            } else {
-                stringResource(R.string.rate_missing_explained, form.currencyCode)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (conversion.isFetchingRate) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.error
-            },
-        )
+        if (conversion.isFetchingRate) {
+            Text(
+                text = stringResource(R.string.rate_fetching),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.rate_missing_explained, form.currencyCode),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         return
     }
-    val parsed = parseAmount(form.amountText, form.currencyCode)
+
     Column {
+        val parsed = parseAmount(form.amountText, form.currencyCode)
         if (parsed is ParsedAmount.Valid) {
             val converted = convertToHome(parsed.minor, form.currencyCode, HOME_CURRENCY, quote.rate)
             Text(
@@ -340,15 +247,12 @@ private fun ConversionPreview(form: TransactionFormState, conversion: Conversion
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // No checkedAt means it's the rate saved with the expense being edited.
+        val savedRate = quote.checkedAt == null
         Text(
-            // A quote without checkedAt is the rate saved with the expense being edited.
-            text = if (quote.checkedAt == null) {
-                stringResource(R.string.rate_original_kept)
-            } else {
-                ratesFromText(quote.ratesFrom, today)
-            },
+            text = if (savedRate) stringResource(R.string.rate_original_kept) else ratesFromText(quote.ratesFrom, today),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (quote.checkedAt != null && isStale(quote.ratesFrom, today)) {
+            color = if (!savedRate && isStale(quote.ratesFrom, today)) {
                 MaterialTheme.colorScheme.error
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -359,17 +263,11 @@ private fun ConversionPreview(form: TransactionFormState, conversion: Conversion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryField(
-    selected: Category?,
-    @StringRes errorRes: Int?,
-    onCategoryChange: (Category) -> Unit,
-) {
-    // Whether the menu is open is the only purely visual state on the form, so it lives here
-    // rather than in the ViewModel; rememberSaveable still keeps it across rotation.
+private fun CategoryField(selected: Category?, errorRes: Int?, onCategoryChange: (Category) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(
-            value = selected?.let { stringResource(it.labelRes) } ?: "",
+            value = if (selected == null) "" else stringResource(selected.labelRes),
             onValueChange = {},
             readOnly = true,
             label = { Text(stringResource(R.string.field_category)) },
@@ -382,7 +280,7 @@ private fun CategoryField(
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Category.entries.forEach { category ->
+            for (category in Category.entries) {
                 DropdownMenuItem(
                     text = { Text(stringResource(category.labelRes)) },
                     onClick = {
@@ -397,22 +295,19 @@ private fun CategoryField(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TransactionDatePickerDialog(
+private fun ExpenseDatePicker(
     initial: LocalDate,
     today: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // The Material date picker works in UTC milliseconds at midnight, so dates are converted
-    // at UTC to avoid shifting a day in time zones behind or ahead of it.
+    // The picker works in UTC millis, so convert at UTC or the day can shift.
     val todayMillis = today.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
-    // The calendar grid is taller than a phone in landscape, so short screens start in the
-    // compact text-entry mode; the picker's own toggle still switches to the calendar.
-    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val shortScreen = windowHeight < CALENDAR_MIN_HEIGHT
+    // The calendar doesn't fit in landscape, so start in text input mode there.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
-        initialDisplayMode = if (shortScreen) DisplayMode.Input else DisplayMode.Picker,
+        initialDisplayMode = if (landscape) DisplayMode.Input else DisplayMode.Picker,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
             override fun isSelectableYear(year: Int) = year <= today.year
@@ -423,9 +318,12 @@ private fun TransactionDatePickerDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    state.selectedDateMillis?.let { millis ->
+                    val millis = state.selectedDateMillis
+                    if (millis == null) {
+                        onDismiss()
+                    } else {
                         onDateSelected(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                    } ?: onDismiss()
+                    }
                 },
             ) { Text(stringResource(R.string.action_ok)) }
         },
@@ -459,6 +357,7 @@ private fun TransactionFormFieldsPreview() {
                 ),
             ),
             isSaving = false,
+            today = LocalDate.of(2026, 11, 15),
             onAmountChange = {},
             onCurrencyChange = {},
             onCategoryChange = {},
@@ -467,7 +366,6 @@ private fun TransactionFormFieldsPreview() {
             onDatePickerDismiss = {},
             onNoteChange = {},
             onSave = {},
-            today = LocalDate.of(2026, 11, 15),
         )
     }
 }

@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -9,55 +8,50 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jude.budgeteer.BudgeteerApplication
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
+import com.jude.budgeteer.data.ParsedAmount
 import com.jude.budgeteer.data.local.Category
+import com.jude.budgeteer.data.parseAmount
 import com.jude.budgeteer.data.repository.MissingRateException
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** Everything the Add expense screen shows. */
 data class AddTransactionUiState(
     val form: TransactionFormState,
     val conversion: ConversionState,
     val today: LocalDate,
     val isSaving: Boolean = false,
-    /** Set once the expense is stored; the screen then navigates back. */
     val saved: Boolean = false,
-    @param:StringRes val errorMessage: Int? = null,
+    val errorMessage: Int? = null,
 )
 
-/** Holds the add form, keeps the conversion preview current, validates and saves. */
-@OptIn(ExperimentalCoroutinesApi::class)
+fun saveErrorMessage(error: Throwable?): Int =
+    if (error is MissingRateException) R.string.error_rate_missing else R.string.error_save_failed
+
 class AddTransactionViewModel(
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
-    /** Called after a successful save; the app uses it to check budgets for alerts. */
     private val onExpenseSaved: () -> Unit = {},
-    today: () -> LocalDate = LocalDate::now,
+    today: LocalDate = LocalDate.now(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        today().let { date ->
-            AddTransactionUiState(
-                form = TransactionFormState(currencyCode = HOME_CURRENCY, date = date),
-                conversion = ConversionState(currencies = emptyList()),
-                today = date,
-            )
-        },
+        AddTransactionUiState(
+            form = TransactionFormState(currencyCode = HOME_CURRENCY, date = today),
+            conversion = ConversionState(currencies = emptyList()),
+            today = today,
+        ),
     )
-
-    /** Current screen state. */
     val uiState: StateFlow<AddTransactionUiState> = _uiState.asStateFlow()
+
+    private var rateJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -65,103 +59,87 @@ class AddTransactionViewModel(
                 .catch { emit(listOf(HOME_CURRENCY)) }
                 .collect { codes -> updateConversion { it.copy(currencies = codes) } }
         }
-        // Follows the selected currency, so the preview updates as soon as a new rate lands
-        // in Room, whether from this screen's fetch or anywhere else.
-        viewModelScope.launch {
-            _uiState.map { it.form.currencyCode }
-                .distinctUntilChanged()
-                .flatMapLatest { code -> rateRepository.observeRate(code) }
+    }
+
+    // Stops watching the old currency's rate before watching the new one.
+    private fun watchRate(code: String) {
+        rateJob?.cancel()
+        rateJob = viewModelScope.launch {
+            rateRepository.observeRate(code)
                 .catch { emit(null) }
                 .collect { quote -> updateConversion { it.copy(quote = quote) } }
         }
     }
 
-    /** Updates the amount text and clears its error so the message doesn't linger. */
     fun onAmountChange(text: String) = updateForm {
         it.copy(amountText = text, errors = it.errors.copy(amount = null))
     }
 
-    /**
-     * Switches currency. The amount error is cleared too, because whether "12.50" is valid
-     * depends on the currency (it isn't for JPY). A foreign currency triggers a rate check.
-     */
     fun onCurrencyChange(code: String) {
         if (code == _uiState.value.form.currencyCode) return
-        // One update for both: the old rate is dropped in the same step as the currency
-        // changes, so the rate observer (which reacts to that change) can't have its new
-        // value overwritten by a second update afterwards.
         _uiState.update {
             it.copy(
                 form = it.form.copy(currencyCode = code, errors = it.form.errors.copy(amount = null, currency = null)),
                 conversion = it.conversion.copy(quote = null),
             )
         }
+        watchRate(code)
         if (code != HOME_CURRENCY) fetchRates()
     }
 
-    /** Sets the chosen category. */
     fun onCategoryChange(category: Category) = updateForm {
         it.copy(category = category, errors = it.errors.copy(category = null))
     }
 
-    /** Opens the date picker. */
     fun onDateClick() = updateForm { it.copy(showDatePicker = true) }
 
-    /** Applies the picked date and closes the picker. */
     fun onDateSelected(date: LocalDate) = updateForm {
         it.copy(date = date, showDatePicker = false, errors = it.errors.copy(date = null))
     }
 
-    /** Closes the date picker without changing the date. */
     fun onDatePickerDismiss() = updateForm { it.copy(showDatePicker = false) }
 
-    /** Updates the note, stopping at the maximum length. */
     fun onNoteChange(text: String) = updateForm { it.copy(note = text.take(NOTE_MAX_LENGTH)) }
 
-    /** Validates and, if everything is valid, saves the expense. */
     fun onSave() {
         val state = _uiState.value
         if (state.isSaving) return
-        val hasRate = state.form.currencyCode == HOME_CURRENCY ||
-            state.conversion.quote?.currencyCode == state.form.currencyCode
-        when (val result = state.form.validate(state.today, hasRate)) {
-            is FormValidation.Invalid -> updateForm { it.copy(errors = result.errors) }
-            is FormValidation.Valid -> save(result.transaction, state.conversion)
+        val form = state.form
+        val hasRate = form.currencyCode == HOME_CURRENCY || state.conversion.quote?.currencyCode == form.currencyCode
+        val errors = form.validate(state.today, hasRate)
+        val amount = parseAmount(form.amountText, form.currencyCode)
+        if (!errors.isEmpty || form.category == null || amount !is ParsedAmount.Valid) {
+            updateForm { it.copy(errors = errors) }
+            return
+        }
+
+        _uiState.update { it.copy(isSaving = true) }
+        viewModelScope.launch {
+            val result = transactionRepository.add(
+                amountMinor = amount.minor,
+                currencyCode = form.currencyCode,
+                quote = state.conversion.quote,
+                category = form.category,
+                date = form.date,
+                note = sanitiseNote(form.note),
+            )
+            if (result.isSuccess) {
+                onExpenseSaved()
+                _uiState.update { it.copy(isSaving = false, saved = true) }
+            } else {
+                _uiState.update { it.copy(isSaving = false, errorMessage = saveErrorMessage(result.exceptionOrNull())) }
+            }
         }
     }
 
-    /** Called after the screen has shown [AddTransactionUiState.errorMessage]. */
     fun onErrorShown() = _uiState.update { it.copy(errorMessage = null) }
 
-    // The outcome is not shown here: if the download fails, the preview keeps showing the
-    // stored rate with its age, or explains that there is none.
+    // If this fails the preview just keeps the stored rate (or explains there isn't one).
     private fun fetchRates() {
         updateConversion { it.copy(isFetchingRate = true) }
         viewModelScope.launch {
             rateRepository.refreshIfStale()
             updateConversion { it.copy(isFetchingRate = false) }
-        }
-    }
-
-    private fun save(transaction: ValidTransaction, conversion: ConversionState) {
-        _uiState.update { it.copy(isSaving = true) }
-        viewModelScope.launch {
-            val result = transactionRepository.add(
-                amountMinor = transaction.amountMinor,
-                currencyCode = transaction.currencyCode,
-                quote = conversion.quote,
-                category = transaction.category,
-                date = transaction.date,
-                note = transaction.note,
-            )
-            if (result.isSuccess) onExpenseSaved()
-            _uiState.update {
-                if (result.isSuccess) {
-                    it.copy(isSaving = false, saved = true)
-                } else {
-                    it.copy(isSaving = false, errorMessage = saveErrorMessage(result.exceptionOrNull()))
-                }
-            }
         }
     }
 
@@ -172,21 +150,15 @@ class AddTransactionViewModel(
         _uiState.update { it.copy(conversion = change(it.conversion)) }
 
     companion object {
-        /** Builds the ViewModel with the shared repositories from the app container. */
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
                 AddTransactionViewModel(
-                    transactionRepository = container.transactionRepository,
-                    rateRepository = container.rateRepository,
-                    onExpenseSaved = container.workScheduler::checkBudgetsSoon,
+                    container.transactionRepository,
+                    container.rateRepository,
+                    onExpenseSaved = { container.workScheduler.checkBudgetsSoon() },
                 )
             }
         }
     }
 }
-
-/** User-facing message for a failed save. */
-@StringRes
-internal fun saveErrorMessage(error: Throwable?): Int =
-    if (error is MissingRateException) R.string.error_rate_missing else R.string.error_save_failed

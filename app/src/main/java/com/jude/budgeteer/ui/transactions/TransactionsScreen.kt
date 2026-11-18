@@ -37,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
@@ -55,13 +54,9 @@ import java.time.format.DateTimeFormatter
 private val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
 private val dayFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
 
-// 56dp FAB plus its 16dp margin and 16dp breathing room, so the last row is never covered.
+// Room for the FAB so it never covers the last row.
 private val FabClearance = 88.dp
 
-/**
- * Transactions tab: connects [TransactionsViewModel] to [TransactionsContent]. Tapping an
- * expense calls [onTransactionClick], which opens it as its own destination.
- */
 @Composable
 fun TransactionsScreen(
     onAddClick: () -> Unit,
@@ -69,10 +64,6 @@ fun TransactionsScreen(
     viewModel: TransactionsViewModel = viewModel(factory = TransactionsViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(Unit) {
-        viewModel.onResume()
-        onPauseOrDispose { }
-    }
 
     TransactionsContent(
         state = state,
@@ -84,7 +75,6 @@ fun TransactionsScreen(
     )
 }
 
-/** Stateless list layout: month switcher, category filter, then the grouped list. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsContent(
@@ -179,7 +169,7 @@ private fun CategoryFilterRow(selected: Category?, onSelect: (Category?) -> Unit
         items(Category.entries) { category ->
             FilterChip(
                 selected = selected == category,
-                // Tapping the active chip again clears the filter, which is what users expect.
+                // Tapping the selected chip again clears it.
                 onClick = { onSelect(if (selected == category) null else category) },
                 label = { Text(stringResource(category.labelRes)) },
             )
@@ -222,8 +212,7 @@ private fun TransactionRow(transaction: TransactionEntity, onClick: () -> Unit) 
     ListItem(
         headlineContent = { Text(stringResource(transaction.category.labelRes)) },
         supportingContent = transaction.note?.let { note -> { Text(note, maxLines = 1) } },
-        // The home-currency value is the main figure so a day's amounts can be compared at a
-        // glance; a foreign expense also shows what was actually paid.
+        // GBP first, then the original amount for foreign expenses.
         trailingContent = {
             Column(horizontalAlignment = Alignment.End) {
                 Text(

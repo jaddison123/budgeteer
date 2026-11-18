@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.local.Category
@@ -28,7 +27,6 @@ import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
 import java.time.LocalDate
 
-/** Add expense screen: connects [AddTransactionViewModel] to [AddTransactionContent]. */
 @Composable
 fun AddTransactionScreen(
     onNavigateUp: () -> Unit,
@@ -55,7 +53,6 @@ fun AddTransactionScreen(
     )
 }
 
-/** Stateless Add expense layout, previewable with any [AddTransactionUiState]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTransactionContent(
@@ -70,7 +67,6 @@ fun AddTransactionContent(
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
     onErrorShown: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val errorText = state.errorMessage?.let { stringResource(it) }
@@ -82,7 +78,6 @@ fun AddTransactionContent(
     }
 
     Scaffold(
-        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_add_transaction)) },
@@ -95,6 +90,7 @@ fun AddTransactionContent(
             form = state.form,
             conversion = state.conversion,
             isSaving = state.isSaving,
+            today = state.today,
             onAmountChange = onAmountChange,
             onCurrencyChange = onCurrencyChange,
             onCategoryChange = onCategoryChange,
@@ -103,7 +99,6 @@ fun AddTransactionContent(
             onDatePickerDismiss = onDatePickerDismiss,
             onNoteChange = onNoteChange,
             onSave = onSave,
-            today = state.today,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -112,18 +107,10 @@ fun AddTransactionContent(
     }
 }
 
-/**
- * Top-bar back arrow shared by the screens pushed on top of the Transactions tab.
- * dropUnlessResumed ignores a second tap while the screen is already leaving, which would
- * otherwise pop the Transactions tab too and land on the Dashboard.
- */
 @Composable
-internal fun UpButton(onClick: () -> Unit) {
-    IconButton(onClick = dropUnlessResumed(block = onClick)) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.action_navigate_up),
-        )
+fun UpButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_navigate_up))
     }
 }
 

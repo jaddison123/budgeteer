@@ -2,59 +2,79 @@ package com.jude.budgeteer.work
 
 import android.content.Context
 import android.database.SQLException
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.jude.budgeteer.BudgeteerApplication
-import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.shouldSendBudgetAlert
-import com.jude.budgeteer.data.repository.Settings
 import com.jude.budgeteer.data.summarise
-import com.jude.budgeteer.di.AppContainer
 import kotlinx.coroutines.flow.first
 import java.time.YearMonth
+import java.util.concurrent.TimeUnit
 
-/**
- * Optionally refreshes exchange rates, then sends the monthly budget alert if it is due. Runs
- * daily (with the refresh) and once after each saved expense (without it). Workers reach the
- * repositories through the app container, so WorkManager's default factory is enough.
- */
+private const val KEY_REFRESH_RATES = "refresh_rates"
+
+// Daily: refreshes rates then checks the budget. After a save: only checks the budget.
 class BudgetCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as BudgeteerApplication).container
-        val settings = container.settingsRepository.settings.first()
         if (inputData.getBoolean(KEY_REFRESH_RATES, false)) {
-            // A failed refresh is not retried here; the next daily run will try again, and
-            // the budget check below doesn't depend on it.
             container.rateRepository.refreshIfStale()
         }
-        if (!settings.budgetAlertsEnabled) return Result.success()
-        return try {
-            sendAlertIfDue(container, settings)
-            Result.success()
+
+        val settings = container.settingsRepository.settings.first()
+        val budget = settings.monthlyBudgetMinor
+        if (!settings.budgetAlertsEnabled || budget == null) return Result.success()
+        // Nothing gets recorded while notifications are blocked, so the alert can still go out later.
+        if (!notificationsAllowed(applicationContext)) return Result.success()
+
+        try {
+            val month = YearMonth.now()
+            val totals = container.transactionRepository.observeCategoryTotals(month).first()
+            val summary = summarise(totals, budget, emptyMap())
+            val lastAlerted = container.settingsRepository.lastBudgetAlertMonth()
+            if (shouldSendBudgetAlert(summary, month, lastAlerted) &&
+                showBudgetAlert(applicationContext, summary.spentMinor, budget, month)
+            ) {
+                container.settingsRepository.setLastBudgetAlertMonth(month)
+            }
+            return Result.success()
         } catch (e: SQLException) {
-            Result.retry()
+            return Result.retry()
         }
     }
+}
 
-    private suspend fun sendAlertIfDue(container: AppContainer, settings: Settings) {
-        // If notifications are blocked, nothing is recorded, so the alert can still be sent
-        // later this month once the user allows them.
-        if (!notificationsAllowed(applicationContext)) return
-        val budget = settings.monthlyBudgetMinor ?: return
-        val month = YearMonth.now()
-        val totals = container.transactionRepository.observeCategoryTotals(month).first()
-        // Category limits only drive dashboard warnings, so they play no part here.
-        val summary = summarise(totals, budget, limits = emptyMap())
-        val lastAlerted = container.settingsRepository.lastBudgetAlertMonth()
-        if (!shouldSendBudgetAlert(summary, month, lastAlerted)) return
-        if (BudgetNotifier(applicationContext).showBudgetAlert(summary.spentMinor, budget, month)) {
-            container.settingsRepository.setLastBudgetAlertMonth(month)
-        }
+class WorkScheduler(context: Context) {
+    private val workManager = WorkManager.getInstance(context)
+
+    // KEEP so calling this on every app start doesn't push the next run back.
+    fun scheduleDailySync() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
+            .build()
+        val request = PeriodicWorkRequestBuilder<BudgetCheckWorker>(1, TimeUnit.DAYS)
+            .setConstraints(constraints)
+            .setInputData(workDataOf(KEY_REFRESH_RATES to true))
+            .build()
+        workManager.enqueueUniquePeriodicWork("daily-sync", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    companion object {
-        /** Input flag: refresh exchange rates before checking budgets. */
-        const val KEY_REFRESH_RATES = "refresh_rates"
+    // REPLACE so several quick saves only cause one check.
+    fun checkBudgetsSoon() {
+        workManager.enqueueUniqueWork(
+            "budget-check",
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<BudgetCheckWorker>().build(),
+        )
     }
 }

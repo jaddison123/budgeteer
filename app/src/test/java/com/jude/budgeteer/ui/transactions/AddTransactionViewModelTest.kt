@@ -24,10 +24,6 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-/**
- * The Add expense screen's ViewModel against real repositories backed by in-memory fakes,
- * so validation, conversion and saving are tested together.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddTransactionViewModelTest {
 
@@ -45,8 +41,7 @@ class AddTransactionViewModelTest {
 
     @Before
     fun setUp() {
-        // Unconfined runs viewModelScope work immediately, so each call's effects are visible
-        // on the next line without manual scheduling.
+        // Runs coroutines straight away so results can be checked on the next line.
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
@@ -59,7 +54,7 @@ class AddTransactionViewModelTest {
         transactionRepository = transactionRepository,
         rateRepository = rateRepository,
         onExpenseSaved = { savedCallbacks++ },
-        today = { today },
+        today = today,
     )
 
     private fun storeRate(code: String, rate: String) {
@@ -69,7 +64,7 @@ class AddTransactionViewModelTest {
             date = today,
             rate = BigDecimal(rate),
             providerUpdatedAt = ratesFrom,
-            // Fetched just now, so the ViewModel's refresh won't go to the network.
+            // Fresh, so no download is attempted.
             fetchedAt = now,
         )
     }

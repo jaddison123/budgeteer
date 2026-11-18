@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.currency
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -16,48 +15,36 @@ import com.jude.budgeteer.data.parseAmount
 import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.RefreshOutcome
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 
-/** Everything the Currency screen shows. */
 data class CurrencyUiState(
     val targetCurrency: String,
     val today: LocalDate,
-    /** Reference time for "Checked 5 minutes ago". */
     val now: Instant,
     val currencies: List<String> = emptyList(),
     val amountText: String = "100",
-    /** True converts home to target; false converts target to home. */
     val fromHome: Boolean = true,
     val quote: RateQuote? = null,
     val history: List<RateQuote> = emptyList(),
-    /** True until the first read from Room completes. */
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    /** Result of the last download, shown once as a Snackbar. */
     val refreshMessage: RefreshOutcome? = null,
 ) {
-    /** Currency the typed amount is in. */
     val sourceCurrency: String get() = if (fromHome) HOME_CURRENCY else targetCurrency
 
-    /** Currency the result is in. */
     val resultCurrency: String get() = if (fromHome) targetCurrency else HOME_CURRENCY
 
     private val parsedAmount: ParsedAmount get() = parseAmount(amountText, sourceCurrency)
 
-    /** Problem with the typed amount, or null. A blank field is not an error. */
-    @get:StringRes
     val amountError: Int?
         get() = when {
             amountText.isBlank() -> null
@@ -66,7 +53,6 @@ data class CurrencyUiState(
             else -> null
         }
 
-    /** Converted amount in minor units of [resultCurrency], or null if there is nothing to show. */
     val resultMinor: Long?
         get() {
             val amount = parsedAmount as? ParsedAmount.Valid ?: return null
@@ -79,23 +65,21 @@ data class CurrencyUiState(
         }
 }
 
-/** USD is the most common second currency for UK students. */
+// Most likely second currency for UK students.
 private const val DEFAULT_TARGET = "USD"
 
-/** Converter, current rate and stored history for one currency against the home currency. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class CurrencyViewModel(
     private val rateRepository: RateRepository,
-    private val clock: () -> Instant = Instant::now,
-    today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        CurrencyUiState(targetCurrency = DEFAULT_TARGET, today = today(), now = clock()),
+        CurrencyUiState(targetCurrency = DEFAULT_TARGET, today = LocalDate.now(), now = Instant.now()),
     )
 
-    /** Current screen state. */
     val uiState: StateFlow<CurrencyUiState> = _uiState.asStateFlow()
+
+    private var rateJob: Job? = null
+    private var historyJob: Job? = null
 
     init {
         refresh(force = false)
@@ -105,39 +89,38 @@ class CurrencyViewModel(
                 .catch { emit(emptyList()) }
                 .collect { codes -> _uiState.update { it.copy(currencies = codes) } }
         }
-        viewModelScope.launch {
-            _uiState.map { it.targetCurrency }
-                .distinctUntilChanged()
-                .flatMapLatest { target ->
-                    combine(
-                        rateRepository.observeRate(target),
-                        rateRepository.observeHistory(target),
-                        ::Pair,
-                    )
-                }
-                .catch { emit(null to emptyList()) }
-                .collect { (quote, history) ->
-                    _uiState.update {
-                        it.copy(quote = quote, history = history, isLoading = false, now = clock())
-                    }
-                }
-        }
+        watchCurrency(DEFAULT_TARGET)
     }
 
-    /** Changes the currency being compared with the home currency. */
-    fun onTargetCurrencyChange(code: String) = _uiState.update { it.copy(targetCurrency = code) }
+    fun onTargetCurrencyChange(code: String) {
+        if (code == _uiState.value.targetCurrency) return
+        _uiState.update { it.copy(targetCurrency = code, quote = null, history = emptyList()) }
+        watchCurrency(code)
+    }
 
-    /** Updates the amount to convert. */
     fun onAmountChange(text: String) = _uiState.update { it.copy(amountText = text) }
 
-    /** Reverses the conversion direction. */
     fun onSwapDirection() = _uiState.update { it.copy(fromHome = !it.fromHome) }
 
-    /** Refresh button: downloads rates now, however recent the stored ones are. */
     fun onRefresh() = refresh(force = true)
 
-    /** Called after the screen has shown [CurrencyUiState.refreshMessage]. */
     fun onRefreshMessageShown() = _uiState.update { it.copy(refreshMessage = null) }
+
+    // Stops watching the old currency before watching the new one.
+    private fun watchCurrency(code: String) {
+        rateJob?.cancel()
+        historyJob?.cancel()
+        rateJob = viewModelScope.launch {
+            rateRepository.observeRate(code)
+                .catch { emit(null) }
+                .collect { quote -> _uiState.update { it.copy(quote = quote, isLoading = false, now = Instant.now()) } }
+        }
+        historyJob = viewModelScope.launch {
+            rateRepository.observeHistory(code)
+                .catch { emit(emptyList()) }
+                .collect { history -> _uiState.update { it.copy(history = history) } }
+        }
+    }
 
     private fun refresh(force: Boolean) {
         val state = _uiState.value
@@ -145,19 +128,14 @@ class CurrencyViewModel(
         _uiState.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
             val outcome = if (force) rateRepository.refresh() else rateRepository.refreshIfStale()
-            _uiState.update {
-                it.copy(
-                    isRefreshing = false,
-                    now = clock(),
-                    // A tap always gets a reply; on screen open only a failure is worth one.
-                    refreshMessage = outcome?.takeIf { force || it != RefreshOutcome.UPDATED },
-                )
-            }
+            // Only say "updated" when the user tapped Refresh themselves.
+            var message = outcome
+            if (!force && outcome == RefreshOutcome.UPDATED) message = null
+            _uiState.update { it.copy(isRefreshing = false, now = Instant.now(), refreshMessage = message) }
         }
     }
 
     companion object {
-        /** Builds the ViewModel with the shared rate repository from the app container. */
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container

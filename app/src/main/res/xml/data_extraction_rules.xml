@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Android 12+ ignores allowBackup="false" for device-to-device transfer, so this file is
-    what actually keeps the expense database and settings on this device. Everything the
-    app stores is excluded from both cloud backup and transfer.
--->
+<!-- Android 12+. Nothing is backed up or transferred. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

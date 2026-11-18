@@ -14,12 +14,7 @@ import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.time.LocalDate
 
-/**
- * In-memory stand-in for Room's transaction table. Reads are Flows over a StateFlow, so
- * ViewModels see writes immediately, as they would with Room.
- */
 class FakeTransactionDao : TransactionDao {
-    /** Current table contents; tests may also set this directly. */
     val rows = MutableStateFlow<List<TransactionEntity>>(emptyList())
     private var nextId = 1L
 
@@ -50,9 +45,7 @@ class FakeTransactionDao : TransactionDao {
     override suspend fun deleteById(id: Long) = rows.update { all -> all.filterNot { it.id == id } }
 }
 
-/** In-memory stand-in for Room's rates table. */
 class FakeRateDao : RateDao {
-    /** Current table contents; tests may also set this directly. */
     val rows = MutableStateFlow<List<RateEntity>>(emptyList())
 
     override suspend fun upsertAll(rates: List<RateEntity>) = rows.update { existing ->
@@ -76,9 +69,7 @@ class FakeRateDao : RateDao {
         rows.value.filter { it.baseCode == base }.maxByOrNull { it.fetchedAt }
 }
 
-/** Rates API that returns [response] if set, and otherwise behaves as if offline. */
 class FakeExchangeRateApi(var response: RatesResponse? = null) : ExchangeRateApi {
-    /** Number of requests made, to check when the app does or doesn't go to the network. */
     var calls = 0
         private set
 

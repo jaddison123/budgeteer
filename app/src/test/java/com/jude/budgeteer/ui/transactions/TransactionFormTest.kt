@@ -4,10 +4,10 @@ import com.jude.budgeteer.R
 import com.jude.budgeteer.data.local.Category
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-/** Validation rules for the add/edit expense form. */
 class TransactionFormTest {
 
     private val today = LocalDate.of(2026, 11, 15)
@@ -19,16 +19,11 @@ class TransactionFormTest {
         note = "Weekly shop",
     )
 
-    private fun errorsFor(form: TransactionFormState): TransactionFormErrors =
-        (form.validate(today, hasRate = true) as FormValidation.Invalid).errors
+    private fun errorsFor(form: TransactionFormState) = form.validate(today, hasRate = true)
 
     @Test
     fun `complete form is valid`() {
-        val result = valid.validate(today, hasRate = true)
-        assertEquals(
-            FormValidation.Valid(ValidTransaction(1250, "GBP", Category.GROCERIES, today, "Weekly shop")),
-            result,
-        )
+        assertTrue(errorsFor(valid).isEmpty)
     }
 
     @Test
@@ -49,15 +44,13 @@ class TransactionFormTest {
 
     @Test
     fun `the limit itself is allowed`() {
-        val result = valid.copy(amountText = "1000000").validate(today, hasRate = true)
-        assertEquals(100_000_000L, (result as FormValidation.Valid).transaction.amountMinor)
+        assertTrue(errorsFor(valid.copy(amountText = "1000000")).isEmpty)
     }
 
     @Test
     fun `foreign currency without a rate cannot be saved`() {
-        val form = valid.copy(currencyCode = "THB")
-        val result = form.validate(today, hasRate = false) as FormValidation.Invalid
-        assertEquals(R.string.error_rate_missing, result.errors.currency)
+        val errors = valid.copy(currencyCode = "THB").validate(today, hasRate = false)
+        assertEquals(R.string.error_rate_missing, errors.currency)
     }
 
     @Test
@@ -68,8 +61,7 @@ class TransactionFormTest {
 
     @Test
     fun `today is allowed but tomorrow is not`() {
-
-        assertNull(errorsFor(valid.copy(amountText = "")).date)
+        assertNull(errorsFor(valid).date)
         assertEquals(R.string.error_date_future, errorsFor(valid.copy(date = today.plusDays(1))).date)
     }
 

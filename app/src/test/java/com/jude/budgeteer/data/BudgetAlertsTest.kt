@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
 
-/** When the monthly budget alert is sent: at 80%, at most once per month. */
 class BudgetAlertsTest {
 
     private val october = YearMonth.of(2026, 10)

@@ -6,10 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 
-/**
- * Currency conversion and its rounding. Rates are as quoted by the API: 1 home = rate foreign,
- * so converting into the home currency divides by the rate.
- */
 class ConversionTest {
 
     @Test

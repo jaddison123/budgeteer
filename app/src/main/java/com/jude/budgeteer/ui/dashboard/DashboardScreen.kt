@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.dashboard
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
@@ -52,21 +50,15 @@ import java.time.format.DateTimeFormatter
 private val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
 private val monthNameFormatter = DateTimeFormatter.ofPattern("MMMM")
 
-/** Dashboard tab: connects [DashboardViewModel] to [DashboardContent]. */
 @Composable
 fun DashboardScreen(
     onSetBudgetClick: () -> Unit,
     viewModel: DashboardViewModel = viewModel(factory = DashboardViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(Unit) {
-        viewModel.onResume()
-        onPauseOrDispose { }
-    }
     DashboardContent(state = state, onSetBudgetClick = onSetBudgetClick)
 }
 
-/** Stateless dashboard: budget progress, category chart and categories needing attention. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardContent(
@@ -177,18 +169,13 @@ private fun BudgetHeader(
 }
 
 @Composable
-private fun Section(@StringRes titleRes: Int, content: @Composable () -> Unit) {
+private fun Section(titleRes: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
         Text(text = stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
         content()
     }
 }
 
-/**
- * Horizontal bar per category, drawn with Canvas. All bars share one scale (the largest
- * amount or limit) so lengths can be compared; a tick marks each category's limit. Each row
- * is one accessibility node that reads out the name, amount and limit.
- */
 @Composable
 private fun CategoryBars(categories: List<CategorySpend>, currency: String) {
     val scale = categories.maxOf { maxOf(it.spentMinor, it.limitMinor ?: 0) }.toFloat()

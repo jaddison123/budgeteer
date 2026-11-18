@@ -91,7 +91,7 @@ Course materials, Social, Subscriptions, Other.
   `ui/currency`, `ui/settings`, `ui/theme`, `data/local`, `data/remote`,
   `data/repository`, `work`, `di`.
 - Comments explain WHY and any non-obvious decision, not what the next line does.
-  Each class and public function gets a short KDoc. Cite any third-party snippet
+  Keep comments short and only where something isn't obvious; no KDoc blocks. Cite any third-party snippet
   at the point of use (Harvard webpage format, as a comment).
 - UI: restrained Material 3. A custom colour scheme with one accent colour, consistent
   8dp spacing, real typography hierarchy. No emoji, no gradients, no "Welcome back!"

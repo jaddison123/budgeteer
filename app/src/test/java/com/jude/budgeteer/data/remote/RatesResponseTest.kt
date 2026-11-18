@@ -1,5 +1,6 @@
 package com.jude.budgeteer.data.remote
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,7 +9,6 @@ import org.junit.Test
 import java.math.BigDecimal
 import java.time.Instant
 
-/** Parsing and validation of open.er-api.com responses before anything reaches Room. */
 class RatesResponseTest {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -54,10 +54,18 @@ class RatesResponseTest {
         val body = """
             {"result":"success","base_code":"GBP",
              "time_last_update_unix":100,"time_next_update_unix":200,
-             "rates":{"USD":1.3,"EUR":0,"JPY":-5,"CHF":"1.1","SEK":1e300,"ABC":2.0,"usd":1.3,"NOK":null}}
+             "rates":{"USD":1.3,"EUR":0,"JPY":-5,"SEK":1e300,"ABC":2.0,"usd":1.3}}
         """.trimIndent()
         val valid = parse(body).validate("GBP")
         assertEquals(setOf("USD"), valid.rates.keys)
+    }
+
+    @Test
+    fun `a rate that is not a number rejects the whole response`() {
+        for (bad in listOf("\"abc\"", "null", "true")) {
+            val body = """{"result":"success","base_code":"GBP","rates":{"USD":$bad}}"""
+            assertThrows(SerializationException::class.java) { parse(body) }
+        }
     }
 
     @Test

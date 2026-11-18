@@ -7,7 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Dashboard arithmetic: totals, remaining budget, percentages and the 80% warning rule. */
 class BudgetSummaryTest {
 
     @Test

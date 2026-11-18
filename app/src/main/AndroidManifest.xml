@@ -2,15 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Needed only to download exchange rates from open.er-api.com (HTTPS). -->
+    <!-- Downloading exchange rates -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- The monthly budget alert; requested only when the user turns alerts on. -->
+    <!-- Budget alert, asked for when alerts are turned on -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!--
-        WorkManager declares this for long-running foreground work, which the app never
-        uses, so it is stripped from the merged manifest. WorkManager's other permissions
-        stay: the daily sync's network constraint and rescheduling after reboot depend on them.
-    -->
+    <!-- Added by WorkManager but never used -->
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:node="remove" />

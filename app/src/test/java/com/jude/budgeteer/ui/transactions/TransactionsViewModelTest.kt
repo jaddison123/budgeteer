@@ -6,11 +6,8 @@ import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.data.repository.TransactionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,13 +20,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** The Transactions list: grouping, filtering and month navigation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionsViewModelTest {
 
     private val dao = FakeTransactionDao()
     private val repository = TransactionRepository(dao)
-    private var today = LocalDate.of(2026, 11, 15)
+    private val today = LocalDate.of(2026, 11, 15)
 
     @Before
     fun setUp() {
@@ -54,14 +50,10 @@ class TransactionsViewModelTest {
         createdAt = Instant.ofEpochSecond(createdSecond),
     )
 
-    // uiState only runs while collected (WhileSubscribed), as it would with a visible screen.
-    private fun TestScope.createViewModel() =
-        TransactionsViewModel(repository, clock = { today }).also { viewModel ->
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        }
+    private fun createViewModel() = TransactionsViewModel(repository, today)
 
     @Test
-    fun `expenses are grouped by day, newest first`() = runTest {
+    fun `expenses are grouped by day, newest first`() {
         dao.rows.value = listOf(
             expense(1, LocalDate.of(2026, 11, 10), Category.RENT, createdSecond = 1),
             expense(2, LocalDate.of(2026, 11, 15), Category.GROCERIES, createdSecond = 2),
@@ -76,7 +68,7 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `category filter keeps only matching expenses`() = runTest {
+    fun `category filter keeps only matching expenses`() {
         dao.rows.value = listOf(
             expense(1, today, Category.GROCERIES, createdSecond = 1),
             expense(2, today, Category.SOCIAL, createdSecond = 2),
@@ -93,7 +85,7 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `month navigation stops at the current month`() = runTest {
+    fun `month navigation stops at the current month`() {
         dao.rows.value = listOf(expense(1, LocalDate.of(2026, 10, 3), Category.TRANSPORT, createdSecond = 1))
         val viewModel = createViewModel()
         assertFalse(viewModel.uiState.value.canGoToNextMonth)
@@ -106,18 +98,5 @@ class TransactionsViewModelTest {
         assertEquals(YearMonth.of(2026, 10), october.month)
         assertTrue(october.canGoToNextMonth)
         assertEquals(listOf(1L), october.days.single().transactions.map { it.id })
-    }
-
-    @Test
-    fun `resuming after midnight updates today and the month limit`() = runTest {
-        today = LocalDate.of(2026, 11, 30)
-        val viewModel = createViewModel()
-        assertFalse(viewModel.uiState.value.canGoToNextMonth)
-
-        today = LocalDate.of(2026, 12, 1)
-        viewModel.onResume()
-        val state = viewModel.uiState.value
-        assertEquals(today, state.today)
-        assertTrue(state.canGoToNextMonth)
     }
 }

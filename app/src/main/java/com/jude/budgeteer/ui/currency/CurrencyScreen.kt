@@ -63,7 +63,6 @@ import java.time.format.DateTimeFormatter
 
 private val chartDateFormatter = DateTimeFormatter.ofPattern("d MMM")
 
-/** Currency tab: connects [CurrencyViewModel] to [CurrencyContent]. */
 @Composable
 fun CurrencyScreen(viewModel: CurrencyViewModel = viewModel(factory = CurrencyViewModel.Factory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -77,7 +76,6 @@ fun CurrencyScreen(viewModel: CurrencyViewModel = viewModel(factory = CurrencyVi
     )
 }
 
-/** Stateless Currency layout: converter, current rate, history chart and attribution. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyContent(
@@ -230,11 +228,6 @@ private fun RatePanel(state: CurrencyUiState) {
     }
 }
 
-/**
- * Line chart of stored daily rates, drawn with Canvas. Doubles are used only to place points
- * on screen; no money is calculated from them. The whole chart is one accessibility node
- * whose description states the range, since a line can't be read out.
- */
 @Composable
 private fun RateHistoryChart(history: List<RateQuote>) {
     if (history.size < 2) {
@@ -277,7 +270,7 @@ private fun RateHistoryChart(history: List<RateQuote>) {
             val span = (high - low).toDouble()
             val stepX = size.width / (history.size - 1)
             fun yFor(rate: BigDecimal): Float =
-                // A flat history (span 0) is drawn across the middle rather than dividing by zero.
+                // Flat line in the middle if every rate is the same.
                 if (span == 0.0) size.height / 2 else (size.height * (1 - (rate - low).toDouble() / span)).toFloat()
 
             drawLine(gridColor, Offset(0f, 0f), Offset(size.width, 0f))
@@ -314,7 +307,6 @@ private fun RateHistoryChart(history: List<RateQuote>) {
 private fun chartDate(instant: Instant): String =
     instant.atZone(ZoneId.systemDefault()).toLocalDate().format(chartDateFormatter)
 
-/** Snackbar text for a refresh result; a failure also says how old the rates still shown are. */
 @Composable
 private fun refreshMessageText(outcome: RefreshOutcome, quote: RateQuote?, today: LocalDate): String {
     val reason = stringResource(outcome.messageRes())

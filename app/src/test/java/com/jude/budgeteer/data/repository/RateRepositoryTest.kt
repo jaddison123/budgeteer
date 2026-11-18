@@ -6,7 +6,6 @@ import com.jude.budgeteer.data.local.RateEntity
 import com.jude.budgeteer.data.remote.RatesResponse
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,7 +14,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
-/** When rates are downloaded, and that stored rates survive a failed download. */
 class RateRepositoryTest {
 
     private val now = Instant.parse("2026-11-15T12:00:00Z")
@@ -41,7 +39,7 @@ class RateRepositoryTest {
         baseCode = "GBP",
         lastUpdateUnix = Instant.parse("2026-11-15T00:02:00Z").epochSecond,
         nextUpdateUnix = Instant.parse("2026-11-16T00:02:00Z").epochSecond,
-        rates = mapOf("GBP" to JsonPrimitive(1), "USD" to JsonPrimitive(BigDecimal("1.32"))),
+        rates = mapOf("GBP" to 1.0, "USD" to 1.32),
     )
 
     @Test

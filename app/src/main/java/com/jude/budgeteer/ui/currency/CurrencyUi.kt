@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.currency
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,15 +34,12 @@ import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
 
-/** Short explanation of a download result, for Snackbars. */
-@StringRes
 fun RefreshOutcome.messageRes(): Int = when (this) {
     RefreshOutcome.UPDATED -> R.string.refresh_updated
     RefreshOutcome.OFFLINE -> R.string.refresh_offline
     RefreshOutcome.FAILED -> R.string.refresh_failed
 }
 
-/** Credit and link required by the rate provider's terms of use. */
 @Composable
 fun RatesAttribution(modifier: Modifier = Modifier) {
     val linkStyle = TextLinkStyles(
@@ -61,26 +57,20 @@ fun RatesAttribution(modifier: Modifier = Modifier) {
 
 private const val ATTRIBUTION_URL = "https://www.exchangerate-api.com"
 
-/** Rates at least this many days old are highlighted as out of date. */
 private const val STALE_AFTER_DAYS = 2L
 
-/** Localised currency name, e.g. "US Dollar" for USD. */
 fun currencyName(code: String): String =
     Currency.getInstance(code).getDisplayName(Locale.getDefault())
 
-/** "1 GBP = 1.32207 USD". */
 @Composable
 fun rateLine(quote: RateQuote): String =
     stringResource(R.string.rate_line, quote.baseCode, formatRate(quote.rate), quote.currencyCode)
 
-/** Whole days between the provider publishing [ratesFrom] and [today], in local time. */
 fun rateAgeDays(ratesFrom: Instant, today: LocalDate): Long =
     ChronoUnit.DAYS.between(ratesFrom.atZone(ZoneId.systemDefault()).toLocalDate(), today).coerceAtLeast(0)
 
-/** True when a rate is old enough that the user should be warned about it. */
 fun isStale(ratesFrom: Instant, today: LocalDate): Boolean = rateAgeDays(ratesFrom, today) >= STALE_AFTER_DAYS
 
-/** "Rates from today", "Rates from yesterday" or "Rates from 3 days ago". */
 @Composable
 fun ratesFromText(ratesFrom: Instant, today: LocalDate): String {
     val days = rateAgeDays(ratesFrom, today)
@@ -92,11 +82,6 @@ fun ratesFromText(ratesFrom: Instant, today: LocalDate): String {
     return stringResource(R.string.rates_from, age)
 }
 
-/**
- * Searchable currency picker. Typing filters by code or name, which matters with around
- * 150 currencies. The search text is purely visual, so it lives here (saved across
- * rotation) rather than in a ViewModel.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyField(
@@ -105,7 +90,7 @@ fun CurrencyField(
     onSelect: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
-    @StringRes errorRes: Int? = null,
+    errorRes: Int? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }

@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    The only server the app talks to is open.er-api.com over HTTPS. Cleartext is refused
-    for every host, and only system CAs are trusted, so a user-installed certificate can't
-    be used to intercept rate downloads. Certificate pinning is deliberately not used: the
-    provider's certificate rotates without notice, and a stale pin would stop all rate
-    updates until the app was updated.
--->
+<!-- HTTPS only, system certificates only. No pinning because the provider rotates certificates. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

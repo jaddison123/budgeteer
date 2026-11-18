@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Locale
 
-/** Parsing and formatting of money amounts, including currencies without minor units. */
 class MoneyTest {
 
     @Test

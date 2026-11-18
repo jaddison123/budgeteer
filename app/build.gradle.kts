@@ -24,9 +24,6 @@ android {
 
     buildTypes {
         release {
-            // R8 shrinks, optimises and obfuscates the whole app, including our own code and
-            // Retrofit/OkHttp. Room, WorkManager, Retrofit and kotlinx.serialization ship
-            // their own keep rules, so no project rules are needed.
             optimization {
                 enable = true
             }
@@ -38,13 +35,11 @@ android {
     }
     buildFeatures {
         compose = true
-        // For the version number shown in Settings > About.
         buildConfig = true
     }
 }
 
-// Exported schemas are checked in so later database versions can use AutoMigration
-// instead of wiping users' expenses.
+// Needed for AutoMigration.
 room {
     schemaDirectory("$projectDir/schemas")
 }

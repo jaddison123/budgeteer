@@ -1,6 +1,5 @@
 package com.jude.budgeteer.ui.transactions
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -11,105 +10,79 @@ import com.jude.budgeteer.R
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.data.repository.TransactionRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Expenses that share a date, shown under one header. */
 data class DayGroup(val date: LocalDate, val transactions: List<TransactionEntity>)
 
-/** Everything the Transactions screen shows. */
 data class TransactionsUiState(
     val month: YearMonth,
     val today: LocalDate,
     val categoryFilter: Category? = null,
     val isLoading: Boolean = true,
     val days: List<DayGroup> = emptyList(),
-    @param:StringRes val errorMessage: Int? = null,
+    val errorMessage: Int? = null,
 ) {
-    /** Expenses can't be in the future, so there is nothing to browse past this month. */
+    // Expenses can't be in the future, so stop at the current month.
     val canGoToNextMonth: Boolean get() = month < YearMonth.from(today)
 }
 
-/** Loads a month of expenses and applies the category filter. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class TransactionsViewModel(
     private val repository: TransactionRepository,
-    private val clock: () -> LocalDate = LocalDate::now,
+    today: LocalDate = LocalDate.now(),
 ) : ViewModel() {
 
-    private val today = MutableStateFlow(clock())
-    private val month = MutableStateFlow(YearMonth.from(today.value))
-    private val categoryFilter = MutableStateFlow<Category?>(null)
+    private val _uiState = MutableStateFlow(TransactionsUiState(month = YearMonth.from(today), today = today))
+    val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
 
-    // Only the month and filter change the query; the date is layered on top so that
-    // passing midnight never re-reads the database.
-    private val listState =
-        combine(month, categoryFilter, ::Pair).flatMapLatest { (month, filter) ->
-            repository.observeMonth(month)
-                .map { transactions ->
-                    TransactionsUiState(
-                        month = month,
-                        today = today.value,
-                        categoryFilter = filter,
-                        isLoading = false,
-                        days = groupByDay(transactions, filter),
-                    )
-                }
-                .onStart { emit(TransactionsUiState(month, today.value, filter)) }
-                // Caught per month so that switching month after an error retries the query.
-                .catch {
-                    emit(
-                        TransactionsUiState(
-                            month = month,
-                            today = today.value,
-                            categoryFilter = filter,
-                            isLoading = false,
-                            errorMessage = R.string.error_load_transactions,
-                        ),
-                    )
-                }
-        }
+    // Kept so changing the filter doesn't need another database query.
+    private var monthTransactions: List<TransactionEntity> = emptyList()
+    private var loadJob: Job? = null
 
-    /** Current screen state; recomputed whenever the month, filter, date or data change. */
-    val uiState: StateFlow<TransactionsUiState> =
-        combine(listState, today) { list, date -> list.copy(today = date) }.stateIn(
-            scope = viewModelScope,
-            // Keeps the query alive briefly across rotation instead of restarting it.
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = TransactionsUiState(month.value, today.value),
-        )
-
-    /**
-     * Called when the screen resumes. If the date has changed since the screen opened (the
-     * app was left open past midnight), "Today" headers and the month limit catch up.
-     */
-    fun onResume() {
-        val now = clock()
-        if (now != today.value) today.value = now
+    init {
+        loadMonth()
     }
 
-    /** Shows the month before the current one. */
-    fun onPreviousMonth() = month.update { it.minusMonths(1) }
+    fun onPreviousMonth() {
+        _uiState.update { it.copy(month = it.month.minusMonths(1)) }
+        loadMonth()
+    }
 
-    /** Shows the following month, never going past the current month. */
-    fun onNextMonth() = month.update { if (it < YearMonth.from(today.value)) it.plusMonths(1) else it }
+    fun onNextMonth() {
+        if (!_uiState.value.canGoToNextMonth) return
+        _uiState.update { it.copy(month = it.month.plusMonths(1)) }
+        loadMonth()
+    }
 
-    /** Shows only [category], or everything when null. */
-    fun onCategoryFilterChange(category: Category?) = categoryFilter.update { category }
+    fun onCategoryFilterChange(category: Category?) {
+        _uiState.update { it.copy(categoryFilter = category, days = groupByDay(monthTransactions, category)) }
+    }
+
+    // Stops watching the old month before watching the new one.
+    private fun loadMonth() {
+        loadJob?.cancel()
+        val month = _uiState.value.month
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        loadJob = viewModelScope.launch {
+            repository.observeMonth(month)
+                .catch {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = R.string.error_load_transactions) }
+                }
+                .collect { transactions ->
+                    monthTransactions = transactions
+                    _uiState.update { it.copy(isLoading = false, days = groupByDay(transactions, it.categoryFilter)) }
+                }
+        }
+    }
 
     companion object {
-        /** Builds the ViewModel with the shared repository. */
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as BudgeteerApplication
@@ -119,9 +92,8 @@ class TransactionsViewModel(
     }
 }
 
-// The query already returns newest first, so grouping keeps that order for days and items.
-private fun groupByDay(transactions: List<TransactionEntity>, filter: Category?): List<DayGroup> =
-    transactions
-        .filter { filter == null || it.category == filter }
-        .groupBy { it.date }
-        .map { (date, items) -> DayGroup(date, items) }
+// The query already returns newest first, so the groups stay in that order.
+private fun groupByDay(transactions: List<TransactionEntity>, filter: Category?): List<DayGroup> {
+    val filtered = transactions.filter { filter == null || it.category == filter }
+    return filtered.groupBy { it.date }.map { (date, items) -> DayGroup(date, items) }
+}

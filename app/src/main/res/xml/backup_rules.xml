@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Android 6 to 11 counterpart of data_extraction_rules.xml. allowBackup="false" already
-    disables backup on these versions; this file keeps the same "nothing leaves the device"
-    rule in place if that flag is ever changed.
--->
+<!-- Android 6-11. Nothing is backed up. -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

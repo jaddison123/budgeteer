@@ -1,7 +1,5 @@
 package com.jude.budgeteer.ui
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -37,45 +35,37 @@ import com.jude.budgeteer.ui.transactions.AddTransactionScreen
 import com.jude.budgeteer.ui.transactions.TransactionDetailScreen
 import com.jude.budgeteer.ui.transactions.TransactionsScreen
 
-/** The four destinations shown in the bottom navigation bar. */
-private enum class TopLevelDestination(
-    val route: Any,
-    @param:StringRes val label: Int,
-    @param:DrawableRes val icon: Int,
-) {
-    Dashboard(DashboardRoute, R.string.nav_dashboard, R.drawable.ic_dashboard),
-    Transactions(TransactionsRoute, R.string.nav_transactions, R.drawable.ic_receipt),
-    Currency(CurrencyRoute, R.string.nav_currency, R.drawable.ic_currency_exchange),
-    Settings(SettingsRoute, R.string.nav_settings, R.drawable.ic_settings),
-}
+private class Tab(val route: Any, val label: Int, val icon: Int)
 
-/**
- * Root composable: a bottom bar for the top-level tabs plus the navigation graph.
- * The bar only shows on the four tabs; Add and expense detail are pushed on top of the
- * Transactions tab and get the full height.
- */
+private val tabs = listOf(
+    Tab(DashboardRoute, R.string.nav_dashboard, R.drawable.ic_dashboard),
+    Tab(TransactionsRoute, R.string.nav_transactions, R.drawable.ic_receipt),
+    Tab(CurrencyRoute, R.string.nav_currency, R.drawable.ic_currency_exchange),
+    Tab(SettingsRoute, R.string.nav_settings, R.drawable.ic_settings),
+)
+
 @Composable
-fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
+fun BudgeteerApp() {
+    val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = backStackEntry?.destination
-    val selectedTab = TopLevelDestination.entries.firstOrNull { tab ->
-        currentDestination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+    val destination = backStackEntry?.destination
+    val selectedTab = tabs.firstOrNull { tab ->
+        destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
     }
 
     Scaffold(
-        // Each screen draws its own top bar and handles the status bar inset itself; this
-        // outer Scaffold only reserves space for the bottom bar.
+        // Screens handle their own top insets.
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
+            // Only shown on the four tabs, not on Add or Detail.
             if (selectedTab != null) {
                 NavigationBar {
-                    TopLevelDestination.entries.forEach { tab ->
+                    for (tab in tabs) {
                         NavigationBarItem(
                             selected = tab == selectedTab,
                             onClick = { navController.navigateToTab(tab.route) },
+                            // The label already describes it.
                             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                            // The visible label already names the tab for screen readers,
-                            // so the icon has no separate description.
                             label = { Text(stringResource(tab.label)) },
                         )
                     }
@@ -86,8 +76,7 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
         NavHost(
             navController = navController,
             startDestination = DashboardRoute,
-            // Consuming the bottom bar's padding stops nested Scaffolds adding the
-            // navigation-bar inset a second time.
+            // Stops nested Scaffolds adding the nav bar inset again.
             modifier = Modifier
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding),
@@ -98,7 +87,6 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
             composable<TransactionsRoute> {
                 TransactionsScreen(
                     onAddClick = { navController.navigate(AddTransactionRoute) },
-                    // Single-top so a double tap on a row can't open the expense twice.
                     onTransactionClick = { id ->
                         navController.navigate(TransactionDetailRoute(id)) { launchSingleTop = true }
                     },
@@ -106,21 +94,19 @@ fun BudgeteerApp(navController: NavHostController = rememberNavController()) {
             }
             composable<CurrencyRoute> { CurrencyScreen() }
             composable<SettingsRoute> { SettingsScreen() }
+            // Popping by route does nothing if the screen is already gone, so a double
+            // tap on Back can't also close the Transactions tab.
             composable<AddTransactionRoute> {
-                AddTransactionScreen(onNavigateUp = { navController.navigateUp() })
+                AddTransactionScreen(onNavigateUp = { navController.popBackStack<AddTransactionRoute>(inclusive = true) })
             }
             composable<TransactionDetailRoute> {
-                TransactionDetailScreen(onNavigateUp = { navController.navigateUp() })
+                TransactionDetailScreen(onNavigateUp = { navController.popBackStack<TransactionDetailRoute>(inclusive = true) })
             }
         }
     }
 }
 
-/**
- * Switches tab the standard way: pop back to the start destination and restore the
- * tab's saved back stack, so each tab remembers where the user was and repeated taps
- * don't pile copies onto the stack.
- */
+// Each tab keeps its own back stack.
 private fun NavHostController.navigateToTab(route: Any) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }

@@ -1,7 +1,6 @@
 package com.jude.budgeteer.ui.transactions
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,11 +49,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/**
- * Expense detail destination: connects [TransactionDetailViewModel] to
- * [TransactionDetailContent]. The ViewModel is scoped to this back-stack entry, so an edit
- * in progress survives rotation; [onNavigateUp] returns to the list, including after a delete.
- */
 @Composable
 fun TransactionDetailScreen(
     onNavigateUp: () -> Unit,
@@ -68,95 +62,78 @@ fun TransactionDetailScreen(
 
     TransactionDetailContent(
         state = state,
-        actions = TransactionDetailActions(
-            onNavigateUp = onNavigateUp,
-            onEditClick = viewModel::onEditClick,
-            onCancelEdit = viewModel::onCancelEdit,
-            onAmountChange = viewModel::onAmountChange,
-            onCurrencyChange = viewModel::onCurrencyChange,
-            onCategoryChange = viewModel::onCategoryChange,
-            onDateClick = viewModel::onDateClick,
-            onDateSelected = viewModel::onDateSelected,
-            onDatePickerDismiss = viewModel::onDatePickerDismiss,
-            onNoteChange = viewModel::onNoteChange,
-            onSave = viewModel::onSave,
-            onDeleteClick = viewModel::onDeleteClick,
-            onDeleteDismiss = viewModel::onDeleteDismiss,
-            onDeleteConfirm = viewModel::onDeleteConfirm,
-            onErrorShown = viewModel::onErrorShown,
-        ),
+        onNavigateUp = onNavigateUp,
+        onEditClick = viewModel::onEditClick,
+        onCancelEdit = viewModel::onCancelEdit,
+        onAmountChange = viewModel::onAmountChange,
+        onCurrencyChange = viewModel::onCurrencyChange,
+        onCategoryChange = viewModel::onCategoryChange,
+        onDateClick = viewModel::onDateClick,
+        onDateSelected = viewModel::onDateSelected,
+        onDatePickerDismiss = viewModel::onDatePickerDismiss,
+        onNoteChange = viewModel::onNoteChange,
+        onSave = viewModel::onSave,
+        onDeleteClick = viewModel::onDeleteClick,
+        onDeleteDismiss = viewModel::onDeleteDismiss,
+        onDeleteConfirm = viewModel::onDeleteConfirm,
+        onErrorShown = viewModel::onErrorShown,
     )
 }
 
-/**
- * Callbacks for [TransactionDetailContent], grouped because the screen has view, edit and
- * delete modes and listing every lambda separately made call sites hard to read.
- */
-data class TransactionDetailActions(
-    val onNavigateUp: () -> Unit,
-    val onEditClick: () -> Unit,
-    val onCancelEdit: () -> Unit,
-    val onAmountChange: (String) -> Unit,
-    val onCurrencyChange: (String) -> Unit,
-    val onCategoryChange: (Category) -> Unit,
-    val onDateClick: () -> Unit,
-    val onDateSelected: (LocalDate) -> Unit,
-    val onDatePickerDismiss: () -> Unit,
-    val onNoteChange: (String) -> Unit,
-    val onSave: () -> Unit,
-    val onDeleteClick: () -> Unit,
-    val onDeleteDismiss: () -> Unit,
-    val onDeleteConfirm: () -> Unit,
-    val onErrorShown: () -> Unit,
-)
-
-/** Stateless detail layout: loading, not found, error, view mode or edit mode. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionDetailContent(
     state: TransactionDetailUiState,
-    actions: TransactionDetailActions,
-    modifier: Modifier = Modifier,
+    onNavigateUp: () -> Unit,
+    onEditClick: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onAmountChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit,
+    onCategoryChange: (Category) -> Unit,
+    onDateClick: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit,
+    onDatePickerDismiss: () -> Unit,
+    onNoteChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onDeleteDismiss: () -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onErrorShown: () -> Unit,
 ) {
     val isEditing = state.editForm != null
-    // In edit mode, system Back cancels the edit instead of leaving the screen.
-    BackHandler(enabled = isEditing, onBack = actions.onCancelEdit)
+    // Back while editing cancels the edit instead of leaving.
+    BackHandler(enabled = isEditing, onBack = onCancelEdit)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val errorText = state.errorMessage?.let { stringResource(it) }
     LaunchedEffect(errorText) {
         if (errorText != null) {
             snackbarHostState.showSnackbar(errorText)
-            actions.onErrorShown()
+            onErrorShown()
         }
     }
 
     Scaffold(
-        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        stringResource(
-                            if (isEditing) R.string.title_edit_transaction else R.string.title_transaction_detail,
-                        ),
-                    )
+                    Text(stringResource(if (isEditing) R.string.title_edit_transaction else R.string.title_transaction_detail))
                 },
                 navigationIcon = {
                     if (isEditing) {
-                        IconButton(onClick = actions.onCancelEdit) {
+                        IconButton(onClick = onCancelEdit) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel_edit))
                         }
                     } else {
-                        UpButton(onClick = actions.onNavigateUp)
+                        UpButton(onClick = onNavigateUp)
                     }
                 },
                 actions = {
                     if (!isEditing && state.transaction != null) {
-                        IconButton(onClick = actions.onEditClick) {
+                        IconButton(onClick = onEditClick) {
                             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit))
                         }
-                        IconButton(onClick = actions.onDeleteClick, enabled = !state.isDeleting) {
+                        IconButton(onClick = onDeleteClick, enabled = !state.isDeleting) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
                         }
                     }
@@ -176,37 +153,36 @@ fun TransactionDetailContent(
             }
             state.loadError != null -> CenteredMessage(state.loadError, contentModifier)
             state.notFound -> CenteredMessage(R.string.transaction_not_found, contentModifier)
-            transaction == null -> Unit
+            transaction == null -> {}
             state.editForm != null -> TransactionFormFields(
                 form = state.editForm,
                 conversion = state.conversion,
                 isSaving = state.isSaving,
-                onAmountChange = actions.onAmountChange,
-                onCurrencyChange = actions.onCurrencyChange,
-                onCategoryChange = actions.onCategoryChange,
-                onDateClick = actions.onDateClick,
-                onDateSelected = actions.onDateSelected,
-                onDatePickerDismiss = actions.onDatePickerDismiss,
-                onNoteChange = actions.onNoteChange,
-                onSave = actions.onSave,
                 today = state.today,
+                onAmountChange = onAmountChange,
+                onCurrencyChange = onCurrencyChange,
+                onCategoryChange = onCategoryChange,
+                onDateClick = onDateClick,
+                onDateSelected = onDateSelected,
+                onDatePickerDismiss = onDatePickerDismiss,
+                onNoteChange = onNoteChange,
+                onSave = onSave,
                 modifier = contentModifier,
             )
-            // Scrolls so a long note is never clipped in landscape.
             else -> TransactionDetails(transaction, contentModifier.verticalScroll(rememberScrollState()))
         }
     }
 
     if (state.showDeleteConfirm) {
         AlertDialog(
-            onDismissRequest = actions.onDeleteDismiss,
+            onDismissRequest = onDeleteDismiss,
             title = { Text(stringResource(R.string.delete_confirm_title)) },
             text = { Text(stringResource(R.string.delete_confirm_message)) },
             confirmButton = {
-                TextButton(onClick = actions.onDeleteConfirm) { Text(stringResource(R.string.action_delete)) }
+                TextButton(onClick = onDeleteConfirm) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = actions.onDeleteDismiss) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = onDeleteDismiss) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -220,20 +196,17 @@ private fun TransactionDetails(transaction: TransactionEntity, modifier: Modifie
             style = MaterialTheme.typography.headlineLarge,
         )
         if (transaction.currencyCode != transaction.homeCurrencyCode) {
-            DetailRow(R.string.field_converted, convertedDescription(transaction))
+            DetailRow(R.string.field_converted, convertedText(transaction))
         }
         DetailRow(R.string.field_category, stringResource(transaction.category.labelRes))
-        DetailRow(
-            R.string.field_date,
-            transaction.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-        )
+        DetailRow(R.string.field_date, transaction.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
         DetailRow(R.string.field_note, transaction.note ?: stringResource(R.string.note_none))
     }
 }
 
-/** "£9.45 at 1 GBP = 1.32207 USD (rates from 14 Nov 2026)", using the rate saved with the expense. */
+// e.g. "£9.45 at 1 GBP = 1.32207 USD (rates from 14 Nov 2026)"
 @Composable
-private fun convertedDescription(transaction: TransactionEntity): String {
+private fun convertedText(transaction: TransactionEntity): String {
     val converted = formatAmount(transaction.convertedAmountMinor, transaction.homeCurrencyCode)
     val rate = stringResource(
         R.string.rate_line,
@@ -248,7 +221,7 @@ private fun convertedDescription(transaction: TransactionEntity): String {
 }
 
 @Composable
-private fun DetailRow(@StringRes label: Int, value: String) {
+private fun DetailRow(label: Int, value: String) {
     Column {
         Text(
             text = stringResource(label),
@@ -260,7 +233,7 @@ private fun DetailRow(@StringRes label: Int, value: String) {
 }
 
 @Composable
-private fun CenteredMessage(@StringRes message: Int, modifier: Modifier = Modifier) {
+private fun CenteredMessage(message: Int, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
             text = stringResource(message),
@@ -270,13 +243,6 @@ private fun CenteredMessage(@StringRes message: Int, modifier: Modifier = Modifi
         )
     }
 }
-
-private val previewActions = TransactionDetailActions(
-    onNavigateUp = {}, onEditClick = {}, onCancelEdit = {}, onAmountChange = {}, onCurrencyChange = {},
-    onCategoryChange = {}, onDateClick = {}, onDateSelected = {}, onDatePickerDismiss = {},
-    onNoteChange = {}, onSave = {}, onDeleteClick = {}, onDeleteDismiss = {},
-    onDeleteConfirm = {}, onErrorShown = {},
-)
 
 @Preview(showBackground = true)
 @Composable
@@ -300,7 +266,10 @@ private fun TransactionDetailContentPreview() {
                     createdAt = Instant.EPOCH,
                 ),
             ),
-            actions = previewActions,
+            onNavigateUp = {}, onEditClick = {}, onCancelEdit = {}, onAmountChange = {}, onCurrencyChange = {},
+            onCategoryChange = {}, onDateClick = {}, onDateSelected = {}, onDatePickerDismiss = {},
+            onNoteChange = {}, onSave = {}, onDeleteClick = {}, onDeleteDismiss = {},
+            onDeleteConfirm = {}, onErrorShown = {},
         )
     }
 }

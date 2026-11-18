@@ -7,7 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import com.jude.budgeteer.ui.BudgeteerApp
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 
-/** The app's single activity; all screens are Compose destinations inside [BudgeteerApp]. */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -3,11 +3,9 @@ package com.jude.budgeteer.ui.settings
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings as SystemSettings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -62,19 +60,16 @@ import com.jude.budgeteer.ui.transactions.labelRes
 import com.jude.budgeteer.work.hasNotificationPermission
 import com.jude.budgeteer.work.notificationsAllowed
 
-/** Settings tab: connects [SettingsViewModel] to [SettingsContent]. */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        // After a refusal, Android only shows its prompt again while this returns true.
-        // The permission (and so this check) only exists from Android 13.
-        val canAskAgain = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (
-            activity != null &&
-                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
-            )
+        // After a refusal Android only shows the prompt again while this is true.
+        val canAskAgain = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS))
         viewModel.onPermissionResult(granted, canAskAgain)
     }
     LaunchedEffect(state.requestPermission) {
@@ -86,66 +81,56 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
             viewModel.onPermissionResult(granted = true, canAskAgain = true)
         }
     }
-    // Re-checked on every resume because the user may have just come back from system settings.
+    // The user may have just come back from system settings.
     LifecycleResumeEffect(Unit) {
         viewModel.onNotificationAvailabilityChecked(notificationsAllowed(context))
         onPauseOrDispose { }
     }
+
     SettingsContent(
         state = state,
-        actions = SettingsActions(
-            onBudgetClick = viewModel::onBudgetClick,
-            onLimitClick = viewModel::onLimitClick,
-            onDialogTextChange = viewModel::onDialogTextChange,
-            onDialogSave = viewModel::onDialogSave,
-            onDialogRemove = viewModel::onDialogRemove,
-            onDialogDismiss = viewModel::onDialogDismiss,
-            onMessageShown = viewModel::onMessageShown,
-            onBudgetAlertsToggle = { enabled ->
-                viewModel.onBudgetAlertsToggle(enabled, hasNotificationPermission(context))
-            },
-            onOpenNotificationSettings = {
-                context.startActivity(
-                    Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
-                )
-            },
-        ),
+        onBudgetClick = viewModel::onBudgetClick,
+        onLimitClick = viewModel::onLimitClick,
+        onDialogTextChange = viewModel::onDialogTextChange,
+        onDialogSave = viewModel::onDialogSave,
+        onDialogRemove = viewModel::onDialogRemove,
+        onDialogDismiss = viewModel::onDialogDismiss,
+        onMessageShown = viewModel::onMessageShown,
+        onBudgetAlertsToggle = { enabled ->
+            viewModel.onBudgetAlertsToggle(enabled, hasNotificationPermission(context))
+        },
+        onOpenNotificationSettings = {
+            val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            context.startActivity(intent)
+        },
     )
 }
 
-/** Callbacks for [SettingsContent], grouped because the screen has many rows and a dialog. */
-data class SettingsActions(
-    val onBudgetClick: () -> Unit,
-    val onLimitClick: (Category) -> Unit,
-    val onDialogTextChange: (String) -> Unit,
-    val onDialogSave: () -> Unit,
-    val onDialogRemove: () -> Unit,
-    val onDialogDismiss: () -> Unit,
-    val onMessageShown: () -> Unit,
-    val onBudgetAlertsToggle: (Boolean) -> Unit,
-    val onOpenNotificationSettings: () -> Unit,
-)
-
-/** Stateless Settings layout: money settings, category limits and About. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContent(
     state: SettingsUiState,
-    actions: SettingsActions,
-    modifier: Modifier = Modifier,
+    onBudgetClick: () -> Unit,
+    onLimitClick: (Category) -> Unit,
+    onDialogTextChange: (String) -> Unit,
+    onDialogSave: () -> Unit,
+    onDialogRemove: () -> Unit,
+    onDialogDismiss: () -> Unit,
+    onMessageShown: () -> Unit,
+    onBudgetAlertsToggle: (Boolean) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = state.message?.let { stringResource(it) }
     LaunchedEffect(messageText) {
         if (messageText != null) {
             snackbarHostState.showSnackbar(messageText)
-            actions.onMessageShown()
+            onMessageShown()
         }
     }
 
     Scaffold(
-        modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.title_settings)) }) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -170,7 +155,7 @@ fun SettingsContent(
                 title = stringResource(R.string.setting_monthly_budget),
                 value = settings.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
                     ?: stringResource(R.string.value_not_set),
-                onClick = actions.onBudgetClick,
+                onClick = onBudgetClick,
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
@@ -190,24 +175,29 @@ fun SettingsContent(
                     modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
                 )
             }
-            Category.entries.forEach { category ->
+            for (category in Category.entries) {
                 SettingRow(
                     title = stringResource(category.labelRes),
                     value = settings.categoryLimits[category]?.let { formatAmount(it, HOME_CURRENCY) }
                         ?: stringResource(R.string.value_no_limit),
-                    onClick = { actions.onLimitClick(category) },
+                    onClick = { onLimitClick(category) },
                 )
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_notifications)
-            SwitchRow(
-                title = R.string.setting_budget_alerts,
-                description = R.string.setting_budget_alerts_help,
-                checked = settings.budgetAlertsEnabled,
-                onCheckedChange = actions.onBudgetAlertsToggle,
+            // The whole row toggles, so the label is part of the touch target.
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.setting_budget_alerts)) },
+                supportingContent = { Text(stringResource(R.string.setting_budget_alerts_help)) },
+                trailingContent = { Switch(checked = settings.budgetAlertsEnabled, onCheckedChange = null) },
+                modifier = Modifier.toggleable(
+                    value = settings.budgetAlertsEnabled,
+                    role = Role.Switch,
+                    onValueChange = onBudgetAlertsToggle,
+                ),
             )
-            NotificationWarning(state, actions.onOpenNotificationSettings)
+            NotificationWarning(state, onOpenNotificationSettings)
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_about)
@@ -223,11 +213,14 @@ fun SettingsContent(
         }
     }
 
-    state.dialog?.let { dialog -> AmountDialog(dialog, actions = actions) }
+    val dialog = state.dialog
+    if (dialog != null) {
+        AmountDialog(dialog, onDialogTextChange, onDialogSave, onDialogRemove, onDialogDismiss)
+    }
 }
 
 @Composable
-private fun SectionHeader(@StringRes title: Int) {
+private fun SectionHeader(title: Int) {
     Text(
         text = stringResource(title),
         style = MaterialTheme.typography.titleSmall,
@@ -245,23 +238,6 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     )
 }
 
-/** A whole row that toggles, so the label is part of the touch target and read with the switch. */
-@Composable
-private fun SwitchRow(
-    @StringRes title: Int,
-    @StringRes description: Int,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        headlineContent = { Text(stringResource(title)) },
-        supportingContent = { Text(stringResource(description)) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-    )
-}
-
-/** Explains why notifications won't appear, with a way to fix it when only system settings can. */
 @Composable
 private fun NotificationWarning(state: SettingsUiState, onOpenSettings: () -> Unit) {
     val message = when {
@@ -276,6 +252,7 @@ private fun NotificationWarning(state: SettingsUiState, onOpenSettings: () -> Un
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
+        // If Android can still ask, turning the switch on again is enough.
         if (state.permissionDenial != PermissionDenial.CAN_ASK_AGAIN) {
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.action_open_settings)) }
         }
@@ -288,18 +265,25 @@ private fun AboutLine(text: String) {
 }
 
 @Composable
-private fun AmountDialog(dialog: AmountDialogState, actions: SettingsActions) {
-    val title = when (val target = dialog.target) {
-        BudgetTarget.Monthly -> stringResource(R.string.setting_monthly_budget)
-        is BudgetTarget.Limit -> stringResource(R.string.limit_dialog_title, stringResource(target.category.labelRes))
+private fun AmountDialog(
+    dialog: AmountDialogState,
+    onTextChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title = if (dialog.category == null) {
+        stringResource(R.string.setting_monthly_budget)
+    } else {
+        stringResource(R.string.limit_dialog_title, stringResource(dialog.category.labelRes))
     }
     AlertDialog(
-        onDismissRequest = actions.onDialogDismiss,
+        onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = dialog.text,
-                onValueChange = actions.onDialogTextChange,
+                onValueChange = onTextChange,
                 label = { Text(stringResource(R.string.field_amount)) },
                 suffix = { Text(HOME_CURRENCY) },
                 isError = dialog.error != null,
@@ -310,14 +294,14 @@ private fun AmountDialog(dialog: AmountDialogState, actions: SettingsActions) {
             )
         },
         confirmButton = {
-            TextButton(onClick = actions.onDialogSave) { Text(stringResource(R.string.action_save)) }
+            TextButton(onClick = onSave) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
             Row {
                 if (dialog.canRemove) {
-                    TextButton(onClick = actions.onDialogRemove) { Text(stringResource(R.string.action_remove)) }
+                    TextButton(onClick = onRemove) { Text(stringResource(R.string.action_remove)) }
                 }
-                TextButton(onClick = actions.onDialogDismiss) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
     )
@@ -335,11 +319,9 @@ private fun SettingsContentPreview() {
                     categoryLimits = mapOf(Category.GROCERIES to 20_000, Category.EATING_OUT to 5_000),
                 ),
             ),
-            actions = SettingsActions(
-                onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
-                onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
-                onBudgetAlertsToggle = {}, onOpenNotificationSettings = {},
-            ),
+            onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
+            onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
+            onBudgetAlertsToggle = {}, onOpenNotificationSettings = {},
         )
     }
 }
