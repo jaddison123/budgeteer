@@ -34,7 +34,6 @@ data class CurrencyUiState(
     val amountText: String = "100",
     val fromHome: Boolean = true,
     val quote: RateQuote? = null,
-    val history: List<RateQuote> = emptyList(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val refreshMessage: RefreshOutcome? = null,
@@ -79,7 +78,6 @@ class CurrencyViewModel(
     val uiState: StateFlow<CurrencyUiState> = _uiState.asStateFlow()
 
     private var rateJob: Job? = null
-    private var historyJob: Job? = null
 
     init {
         refresh(force = false)
@@ -94,7 +92,7 @@ class CurrencyViewModel(
 
     fun onTargetCurrencyChange(code: String) {
         if (code == _uiState.value.targetCurrency) return
-        _uiState.update { it.copy(targetCurrency = code, quote = null, history = emptyList()) }
+        _uiState.update { it.copy(targetCurrency = code, quote = null) }
         watchCurrency(code)
     }
 
@@ -109,16 +107,10 @@ class CurrencyViewModel(
     // Stops watching the old currency before watching the new one.
     private fun watchCurrency(code: String) {
         rateJob?.cancel()
-        historyJob?.cancel()
         rateJob = viewModelScope.launch {
             rateRepository.observeRate(code)
                 .catch { emit(null) }
                 .collect { quote -> _uiState.update { it.copy(quote = quote, isLoading = false, now = Instant.now()) } }
-        }
-        historyJob = viewModelScope.launch {
-            rateRepository.observeHistory(code)
-                .catch { emit(emptyList()) }
-                .collect { history -> _uiState.update { it.copy(history = history) } }
         }
     }
 

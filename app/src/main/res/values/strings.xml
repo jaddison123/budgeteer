@@ -102,12 +102,6 @@
     <string name="conversion_result">= %1$s</string>
     <string name="rates_none_yet">No exchange rates have been downloaded yet. Check your connection and tap Refresh.</string>
     <string name="rates_downloading">Downloading exchange rates…</string>
-    <string name="history_title">Recent rates</string>
-    <string name="history_building">History builds up as rates are downloaded each day.</string>
-    <plurals name="history_description">
-        <item quantity="one">Rate over %1$d day, from %2$s to %3$s. Lowest %4$s, highest %5$s.</item>
-        <item quantity="other">Rate over %1$d days, from %2$s to %3$s. Lowest %4$s, highest %5$s.</item>
-    </plurals>
     <string name="attribution_rates">Rates by Exchange Rate API</string>
     <string name="refresh_updated">Rates updated.</string>
     <string name="refresh_offline">No internet connection.</string>

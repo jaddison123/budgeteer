@@ -30,7 +30,6 @@ data class RateQuote(
 
 enum class RefreshOutcome { UPDATED, OFFLINE, FAILED }
 
-private const val HISTORY_DAYS = 30
 private val MAX_AGE: Duration = Duration.ofHours(12)
 
 class RateRepository(
@@ -72,9 +71,6 @@ class RateRepository(
         if (code == HOME_CURRENCY) return flowOf(null)
         return dao.observeLatest(HOME_CURRENCY, code).map { it?.toQuote() }
     }
-
-    fun observeHistory(code: String): Flow<List<RateQuote>> =
-        dao.observeHistory(HOME_CURRENCY, code, HISTORY_DAYS).map { rows -> rows.map { it.toQuote() } }
 
     // Before the first download, offer every currency so the user can still pick one.
     fun observeCurrencies(): Flow<List<String>> =

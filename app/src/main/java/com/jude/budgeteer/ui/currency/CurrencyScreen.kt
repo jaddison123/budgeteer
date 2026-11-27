@@ -1,14 +1,11 @@
 package com.jude.budgeteer.ui.currency
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -34,14 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -50,7 +41,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmount
-import com.jude.budgeteer.data.formatRate
 import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RefreshOutcome
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
@@ -58,10 +48,6 @@ import com.jude.budgeteer.ui.theme.Spacing
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-
-private val chartDateFormatter = DateTimeFormatter.ofPattern("d MMM")
 
 @Composable
 fun CurrencyScreen(viewModel: CurrencyViewModel = viewModel(factory = CurrencyViewModel.Factory)) {
@@ -145,13 +131,6 @@ fun CurrencyContent(
             Converter(state, onAmountChange, onSwapDirection)
             HorizontalDivider()
             RatePanel(state)
-            if (state.quote != null) {
-                Text(
-                    text = stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                RateHistoryChart(state.history)
-            }
             RatesAttribution()
         }
     }
@@ -229,85 +208,6 @@ private fun RatePanel(state: CurrencyUiState) {
 }
 
 @Composable
-private fun RateHistoryChart(history: List<RateQuote>) {
-    if (history.size < 2) {
-        Text(
-            text = stringResource(R.string.history_building),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    val rates = history.map { it.rate }
-    val low = rates.min()
-    val high = rates.max()
-    val first = history.first()
-    val last = history.last()
-    val description = pluralStringResource(
-        R.plurals.history_description,
-        history.size,
-        history.size,
-        formatRate(first.rate),
-        formatRate(last.rate),
-        formatRate(low),
-        formatRate(high),
-    )
-    val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-
-    Column(modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description }) {
-        Text(
-            text = formatRate(high),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .padding(vertical = Spacing.small),
-        ) {
-            val span = (high - low).toDouble()
-            val stepX = size.width / (history.size - 1)
-            fun yFor(rate: BigDecimal): Float =
-                // Flat line in the middle if every rate is the same.
-                if (span == 0.0) size.height / 2 else (size.height * (1 - (rate - low).toDouble() / span)).toFloat()
-
-            drawLine(gridColor, Offset(0f, 0f), Offset(size.width, 0f))
-            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height))
-            val path = Path()
-            history.forEachIndexed { index, point ->
-                val x = index * stepX
-                val y = yFor(point.rate)
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx()))
-            drawCircle(lineColor, radius = 4.dp.toPx(), center = Offset(size.width, yFor(last.rate)))
-        }
-        Text(
-            text = formatRate(low),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = chartDate(first.ratesFrom),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = chartDate(last.ratesFrom),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-private fun chartDate(instant: Instant): String =
-    instant.atZone(ZoneId.systemDefault()).toLocalDate().format(chartDateFormatter)
-
-@Composable
 private fun refreshMessageText(outcome: RefreshOutcome, quote: RateQuote?, today: LocalDate): String {
     val reason = stringResource(outcome.messageRes())
     if (outcome == RefreshOutcome.UPDATED || quote == null) return reason
@@ -318,15 +218,13 @@ private fun refreshMessageText(outcome: RefreshOutcome, quote: RateQuote?, today
 @Composable
 private fun CurrencyContentPreview() {
     val today = LocalDate.of(2026, 11, 15)
-    val history = listOf("1.3100", "1.3152", "1.3088", "1.3204", "1.3221").mapIndexed { i, rate ->
-        RateQuote(
-            baseCode = "GBP",
-            currencyCode = "USD",
-            rate = BigDecimal(rate),
-            ratesFrom = Instant.parse("2026-11-11T00:02:00Z").plusSeconds(86_400L * i),
-            checkedAt = Instant.parse("2026-11-15T09:00:00Z"),
-        )
-    }
+    val quote = RateQuote(
+        baseCode = "GBP",
+        currencyCode = "USD",
+        rate = BigDecimal("1.3221"),
+        ratesFrom = Instant.parse("2026-11-15T00:02:00Z"),
+        checkedAt = Instant.parse("2026-11-15T09:00:00Z"),
+    )
     BudgeteerTheme {
         CurrencyContent(
             state = CurrencyUiState(
@@ -334,8 +232,7 @@ private fun CurrencyContentPreview() {
                 today = today,
                 now = Instant.parse("2026-11-15T09:05:00Z"),
                 currencies = listOf("EUR", "USD"),
-                quote = history.last(),
-                history = history,
+                quote = quote,
                 isLoading = false,
             ),
             onTargetCurrencyChange = {},

@@ -9,7 +9,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-// One row per currency per day, so the table is also the rate history.
+// One row per currency per day; a refresh on the same day replaces that day's row.
 @Entity(tableName = "rates", primaryKeys = ["baseCode", "currencyCode", "date"])
 data class RateEntity(
     val baseCode: String,
@@ -31,12 +31,6 @@ interface RateDao {
             "ORDER BY date DESC LIMIT 1",
     )
     fun observeLatest(base: String, code: String): Flow<RateEntity?>
-
-    @Query(
-        "SELECT * FROM (SELECT * FROM rates WHERE baseCode = :base AND currencyCode = :code " +
-            "ORDER BY date DESC LIMIT :limit) ORDER BY date ASC",
-    )
-    fun observeHistory(base: String, code: String, limit: Int): Flow<List<RateEntity>>
 
     @Query("SELECT DISTINCT currencyCode FROM rates WHERE baseCode = :base")
     fun observeCurrencyCodes(base: String): Flow<List<String>>

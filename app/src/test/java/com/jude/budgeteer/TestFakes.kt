@@ -57,11 +57,6 @@ class FakeRateDao : RateDao {
     override fun observeLatest(base: String, code: String): Flow<RateEntity?> =
         rows.map { all -> all.filter { it.baseCode == base && it.currencyCode == code }.maxByOrNull { it.date } }
 
-    override fun observeHistory(base: String, code: String, limit: Int): Flow<List<RateEntity>> =
-        rows.map { all ->
-            all.filter { it.baseCode == base && it.currencyCode == code }.sortedBy { it.date }.takeLast(limit)
-        }
-
     override fun observeCurrencyCodes(base: String): Flow<List<String>> =
         rows.map { all -> all.filter { it.baseCode == base }.map { it.currencyCode }.distinct() }
 
