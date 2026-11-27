@@ -102,7 +102,7 @@ data class ConversionState(
     val isFetchingRate: Boolean = false,
 )
 
-// Also used by the budget and limit dialogs in Settings.
+// Also used by the budget dialog in Settings.
 fun amountInputError(text: String, currencyCode: String): Int? {
     val parsed = parseAmount(text, currencyCode)
     return when {

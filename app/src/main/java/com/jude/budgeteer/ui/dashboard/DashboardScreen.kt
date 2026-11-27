@@ -1,13 +1,11 @@
 package com.jude.budgeteer.ui.dashboard
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,15 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
@@ -103,14 +96,7 @@ fun DashboardContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Section(R.string.dashboard_by_category) {
-                        CategoryBars(summary.categories, HOME_CURRENCY)
-                    }
-                    if (summary.needsAttention.isNotEmpty()) {
-                        Section(R.string.dashboard_needs_attention) {
-                            summary.needsAttention.forEach { AttentionRow(it, HOME_CURRENCY) }
-                        }
-                    }
+                    CategoryList(summary.categories, HOME_CURRENCY)
                 }
             }
         }
@@ -169,85 +155,25 @@ private fun BudgetHeader(
 }
 
 @Composable
-private fun Section(titleRes: Int, content: @Composable () -> Unit) {
+private fun CategoryList(categories: List<CategorySpend>, currency: String) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        Text(text = stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
-        content()
-    }
-}
-
-@Composable
-private fun CategoryBars(categories: List<CategorySpend>, currency: String) {
-    val scale = categories.maxOf { maxOf(it.spentMinor, it.limitMinor ?: 0) }.toFloat()
-    val barColor = MaterialTheme.colorScheme.primary
-    val overColor = MaterialTheme.colorScheme.error
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val tickColor = MaterialTheme.colorScheme.onSurface
-
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+        Text(text = stringResource(R.string.dashboard_by_category), style = MaterialTheme.typography.titleMedium)
         categories.forEach { spend ->
-            val name = stringResource(spend.category.labelRes)
-            val amount = formatAmount(spend.spentMinor, currency)
-            val limit = spend.limitMinor
-            val description = if (limit == null) {
-                stringResource(R.string.chart_row_description, name, amount)
-            } else {
-                stringResource(R.string.chart_row_description_limit, name, amount, formatAmount(limit, currency))
-            }
-            Column(
-                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-                verticalArrangement = Arrangement.spacedBy(Spacing.small / 2),
+            // Read as one item by TalkBack rather than two separate words.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {},
             ) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(text = name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(text = amount, style = MaterialTheme.typography.bodyLarge)
-                }
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                ) {
-                    val radius = CornerRadius(size.height / 2)
-                    drawRoundRect(trackColor, size = size, cornerRadius = radius)
-                    drawRoundRect(
-                        color = if (spend.isOverLimit) overColor else barColor,
-                        size = Size(size.width * (spend.spentMinor / scale), size.height),
-                        cornerRadius = radius,
-                    )
-                    if (limit != null) {
-                        val x = size.width * (limit / scale)
-                        drawLine(
-                            color = tickColor,
-                            start = Offset(x, -2.dp.toPx()),
-                            end = Offset(x, size.height + 2.dp.toPx()),
-                            strokeWidth = 2.dp.toPx(),
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(spend.category.labelRes),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(text = formatAmount(spend.spentMinor, currency), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
-}
-
-@Composable
-private fun AttentionRow(spend: CategorySpend, currency: String) {
-    val limit = spend.limitMinor ?: return
-    val name = stringResource(spend.category.labelRes)
-    Text(
-        text = if (spend.isOverLimit) {
-            stringResource(R.string.attention_over, name, formatAmount(spend.spentMinor - limit, currency))
-        } else {
-            stringResource(
-                R.string.attention_near,
-                name,
-                formatAmount(spend.spentMinor, currency),
-                formatAmount(limit, currency),
-                spend.percentOfLimit ?: 0,
-            )
-        },
-        style = MaterialTheme.typography.bodyLarge,
-        color = if (spend.isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-    )
 }
 
 @Preview(showBackground = true)
@@ -266,7 +192,6 @@ private fun DashboardContentPreview() {
                         Category.TRANSPORT to 2_400,
                     ),
                     budgetMinor = 60_000,
-                    limits = mapOf(Category.GROCERIES to 20_000, Category.EATING_OUT to 5_000),
                 ),
             ),
             onSetBudgetClick = {},

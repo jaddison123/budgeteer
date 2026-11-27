@@ -10,9 +10,7 @@ import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.ParsedAmount
 import com.jude.budgeteer.data.formatAmountForInput
-import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.parseAmount
-import com.jude.budgeteer.data.repository.Settings
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.ui.transactions.amountInputError
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,9 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// category is null when editing the monthly budget.
-data class AmountDialogState(
-    val category: Category?,
+data class BudgetDialogState(
     val text: String,
     val canRemove: Boolean,
     val error: Int? = null,
@@ -31,12 +27,10 @@ data class AmountDialogState(
 
 data class SettingsUiState(
     val isLoading: Boolean = true,
-    val settings: Settings = Settings(),
-    val dialog: AmountDialogState? = null,
+    val monthlyBudgetMinor: Long? = null,
+    val dialog: BudgetDialogState? = null,
     val message: Int? = null,
-) {
-    val limitsTotalMinor: Long get() = settings.categoryLimits.values.sum()
-}
+)
 
 class SettingsViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
 
@@ -45,15 +39,17 @@ class SettingsViewModel(private val settingsRepository: SettingsRepository) : Vi
 
     init {
         viewModelScope.launch {
-            settingsRepository.settings.collect { settings ->
-                _uiState.update { it.copy(isLoading = false, settings = settings) }
+            settingsRepository.monthlyBudgetMinor.collect { budget ->
+                _uiState.update { it.copy(isLoading = false, monthlyBudgetMinor = budget) }
             }
         }
     }
 
-    fun onBudgetClick() = openDialog(null, _uiState.value.settings.monthlyBudgetMinor)
-
-    fun onLimitClick(category: Category) = openDialog(category, _uiState.value.settings.categoryLimits[category])
+    fun onBudgetClick() {
+        val current = _uiState.value.monthlyBudgetMinor
+        val text = if (current == null) "" else formatAmountForInput(current, HOME_CURRENCY)
+        _uiState.update { it.copy(dialog = BudgetDialogState(text, canRemove = current != null)) }
+    }
 
     fun onDialogTextChange(text: String) =
         _uiState.update { it.copy(dialog = it.dialog?.copy(text = text, error = null)) }
@@ -68,28 +64,16 @@ class SettingsViewModel(private val settingsRepository: SettingsRepository) : Vi
             _uiState.update { it.copy(dialog = dialog.copy(error = error ?: R.string.error_amount_invalid)) }
             return
         }
-        store(dialog.category, parsed.minor)
+        store(parsed.minor)
     }
 
-    fun onDialogRemove() {
-        val dialog = _uiState.value.dialog ?: return
-        store(dialog.category, null)
-    }
+    fun onDialogRemove() = store(null)
 
     fun onMessageShown() = _uiState.update { it.copy(message = null) }
 
-    private fun openDialog(category: Category?, currentMinor: Long?) {
-        val text = if (currentMinor == null) "" else formatAmountForInput(currentMinor, HOME_CURRENCY)
-        _uiState.update { it.copy(dialog = AmountDialogState(category, text, canRemove = currentMinor != null)) }
-    }
-
-    private fun store(category: Category?, minor: Long?) {
+    private fun store(minor: Long?) {
         viewModelScope.launch {
-            val result = if (category == null) {
-                settingsRepository.setMonthlyBudget(minor)
-            } else {
-                settingsRepository.setCategoryLimit(category, minor)
-            }
+            val result = settingsRepository.setMonthlyBudget(minor)
             if (result.isSuccess) {
                 _uiState.update { it.copy(dialog = null) }
             } else {

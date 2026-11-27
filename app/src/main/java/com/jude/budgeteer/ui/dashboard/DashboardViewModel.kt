@@ -9,7 +9,6 @@ import com.jude.budgeteer.BudgeteerApplication
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.BudgetSummary
 import com.jude.budgeteer.data.local.Category
-import com.jude.budgeteer.data.repository.Settings
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
 import com.jude.budgeteer.data.summarise
@@ -36,14 +35,17 @@ class DashboardViewModel(
     private val _uiState = MutableStateFlow(DashboardUiState(month = YearMonth.now()))
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
-    // The summary needs both of these, so it is only built once both have loaded.
-    private var settings: Settings? = null
+    // The summary needs both, so it is only built once both have loaded. budgetLoaded is
+    // needed because a null budget means "not set", not "not loaded yet".
+    private var budgetLoaded = false
+    private var budgetMinor: Long? = null
     private var totals: Map<Category, Long>? = null
 
     init {
         viewModelScope.launch {
-            settingsRepository.settings.collect {
-                settings = it
+            settingsRepository.monthlyBudgetMinor.collect {
+                budgetMinor = it
+                budgetLoaded = true
                 updateSummary()
             }
         }
@@ -58,9 +60,9 @@ class DashboardViewModel(
     }
 
     private fun updateSummary() {
-        val settings = settings ?: return
+        if (!budgetLoaded) return
         val totals = totals ?: return
-        val summary = summarise(totals, settings.monthlyBudgetMinor, settings.categoryLimits)
+        val summary = summarise(totals, budgetMinor)
         _uiState.update { it.copy(isLoading = false, summary = summary) }
     }
 

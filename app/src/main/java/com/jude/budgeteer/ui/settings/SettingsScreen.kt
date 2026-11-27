@@ -39,12 +39,9 @@ import com.jude.budgeteer.BuildConfig
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmount
-import com.jude.budgeteer.data.local.Category
-import com.jude.budgeteer.data.repository.Settings
 import com.jude.budgeteer.ui.currency.RatesAttribution
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
-import com.jude.budgeteer.ui.transactions.labelRes
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
@@ -52,7 +49,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
     SettingsContent(
         state = state,
         onBudgetClick = viewModel::onBudgetClick,
-        onLimitClick = viewModel::onLimitClick,
         onDialogTextChange = viewModel::onDialogTextChange,
         onDialogSave = viewModel::onDialogSave,
         onDialogRemove = viewModel::onDialogRemove,
@@ -66,7 +62,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
 fun SettingsContent(
     state: SettingsUiState,
     onBudgetClick: () -> Unit,
-    onLimitClick: (Category) -> Unit,
     onDialogTextChange: (String) -> Unit,
     onDialogSave: () -> Unit,
     onDialogRemove: () -> Unit,
@@ -95,7 +90,6 @@ fun SettingsContent(
             ) { CircularProgressIndicator() }
             return@Scaffold
         }
-        val settings = state.settings
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -105,36 +99,10 @@ fun SettingsContent(
             SectionHeader(R.string.settings_section_money)
             SettingRow(
                 title = stringResource(R.string.setting_monthly_budget),
-                value = settings.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
+                value = state.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
                     ?: stringResource(R.string.value_not_set),
                 onClick = onBudgetClick,
             )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
-            SectionHeader(R.string.settings_section_limits)
-            Text(
-                text = stringResource(R.string.limits_help),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.medium),
-            )
-            val budget = settings.monthlyBudgetMinor
-            if (budget != null && state.limitsTotalMinor > budget) {
-                Text(
-                    text = stringResource(R.string.limits_exceed_budget, formatAmount(state.limitsTotalMinor, HOME_CURRENCY)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                )
-            }
-            for (category in Category.entries) {
-                SettingRow(
-                    title = stringResource(category.labelRes),
-                    value = settings.categoryLimits[category]?.let { formatAmount(it, HOME_CURRENCY) }
-                        ?: stringResource(R.string.value_no_limit),
-                    onClick = { onLimitClick(category) },
-                )
-            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_about)
@@ -152,7 +120,7 @@ fun SettingsContent(
 
     val dialog = state.dialog
     if (dialog != null) {
-        AmountDialog(dialog, onDialogTextChange, onDialogSave, onDialogRemove, onDialogDismiss)
+        BudgetDialog(dialog, onDialogTextChange, onDialogSave, onDialogRemove, onDialogDismiss)
     }
 }
 
@@ -181,21 +149,16 @@ private fun AboutLine(text: String) {
 }
 
 @Composable
-private fun AmountDialog(
-    dialog: AmountDialogState,
+private fun BudgetDialog(
+    dialog: BudgetDialogState,
     onTextChange: (String) -> Unit,
     onSave: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val title = if (dialog.category == null) {
-        stringResource(R.string.setting_monthly_budget)
-    } else {
-        stringResource(R.string.limit_dialog_title, stringResource(dialog.category.labelRes))
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.setting_monthly_budget)) },
         text = {
             OutlinedTextField(
                 value = dialog.text,
@@ -228,14 +191,8 @@ private fun AmountDialog(
 private fun SettingsContentPreview() {
     BudgeteerTheme {
         SettingsContent(
-            state = SettingsUiState(
-                isLoading = false,
-                settings = Settings(
-                    monthlyBudgetMinor = 60_000,
-                    categoryLimits = mapOf(Category.GROCERIES to 20_000, Category.EATING_OUT to 5_000),
-                ),
-            ),
-            onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
+            state = SettingsUiState(isLoading = false, monthlyBudgetMinor = 60_000),
+            onBudgetClick = {}, onDialogTextChange = {}, onDialogSave = {},
             onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
         )
     }
