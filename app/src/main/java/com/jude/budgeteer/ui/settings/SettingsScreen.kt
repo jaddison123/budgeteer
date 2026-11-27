@@ -12,10 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -94,26 +97,30 @@ fun SettingsContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = Spacing.medium),
         ) {
             SectionHeader(R.string.settings_section_money)
-            SettingRow(
-                title = stringResource(R.string.setting_monthly_budget),
-                value = state.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
-                    ?: stringResource(R.string.value_not_set),
-                onClick = onBudgetClick,
-            )
+            SectionCard {
+                SettingRow(
+                    title = stringResource(R.string.setting_monthly_budget),
+                    value = state.monthlyBudgetMinor?.let { formatAmount(it, HOME_CURRENCY) }
+                        ?: stringResource(R.string.value_not_set),
+                    onClick = onBudgetClick,
+                )
+            }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_about)
-            Column(
-                modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                verticalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                AboutLine(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
-                RatesAttribution()
-                AboutLine(stringResource(R.string.about_rates_frequency))
-                AboutLine(stringResource(R.string.about_icons))
+            SectionCard {
+                Column(
+                    modifier = Modifier.padding(Spacing.medium),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                ) {
+                    AboutLine(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
+                    RatesAttribution()
+                    AboutLine(stringResource(R.string.about_rates_frequency))
+                    AboutLine(stringResource(R.string.about_icons))
+                }
             }
         }
     }
@@ -130,15 +137,29 @@ private fun SectionHeader(title: Int) {
         text = stringResource(title),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = Spacing.medium, end = Spacing.medium, top = Spacing.medium, bottom = Spacing.small),
+        modifier = Modifier.padding(start = Spacing.large, end = Spacing.large, top = Spacing.large, bottom = Spacing.small),
     )
+}
+
+@Composable
+private fun SectionCard(content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.medium),
+    ) { content() }
 }
 
 @Composable
 private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
-        trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
+        trailingContent = {
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        },
+        // The card behind supplies the colour.
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
