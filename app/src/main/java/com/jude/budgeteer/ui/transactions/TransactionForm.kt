@@ -1,9 +1,13 @@
 package com.jude.budgeteer.ui.transactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,12 +33,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.jude.budgeteer.R
 import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.ParsedAmount
@@ -71,6 +79,37 @@ val Category.labelRes: Int
         Category.SUBSCRIPTIONS -> R.string.category_subscriptions
         Category.OTHER -> R.string.category_other
     }
+
+val Category.iconRes: Int
+    get() = when (this) {
+        Category.RENT -> R.drawable.ic_category_rent
+        Category.GROCERIES -> R.drawable.ic_category_groceries
+        Category.EATING_OUT -> R.drawable.ic_category_eating_out
+        Category.TRANSPORT -> R.drawable.ic_category_transport
+        Category.COURSE_MATERIALS -> R.drawable.ic_category_course_materials
+        Category.SOCIAL -> R.drawable.ic_category_social
+        Category.SUBSCRIPTIONS -> R.drawable.ic_category_subscriptions
+        Category.OTHER -> R.drawable.ic_category_other
+    }
+
+// Always shown next to the category name, so TalkBack doesn't need to read it.
+@Composable
+fun CategoryIcon(category: Category, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(category.iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
 // Amount is kept as text so something half-typed like "12." survives rotation.
 data class TransactionFormState(
