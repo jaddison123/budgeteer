@@ -38,7 +38,6 @@ fun saveErrorMessage(error: Throwable?): Int =
 class AddTransactionViewModel(
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
-    private val onExpenseSaved: () -> Unit = {},
     today: LocalDate = LocalDate.now(),
 ) : ViewModel() {
 
@@ -124,7 +123,6 @@ class AddTransactionViewModel(
                 note = sanitiseNote(form.note),
             )
             if (result.isSuccess) {
-                onExpenseSaved()
                 _uiState.update { it.copy(isSaving = false, saved = true) }
             } else {
                 _uiState.update { it.copy(isSaving = false, errorMessage = saveErrorMessage(result.exceptionOrNull())) }
@@ -156,7 +154,6 @@ class AddTransactionViewModel(
                 AddTransactionViewModel(
                     container.transactionRepository,
                     container.rateRepository,
-                    onExpenseSaved = { container.workScheduler.checkBudgetsSoon() },
                 )
             }
         }

@@ -1,11 +1,5 @@
 package com.jude.budgeteer.ui.settings
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,7 +21,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -38,13 +30,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.core.app.ActivityCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.BuildConfig
@@ -57,36 +45,10 @@ import com.jude.budgeteer.ui.currency.RatesAttribution
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
 import com.jude.budgeteer.ui.transactions.labelRes
-import com.jude.budgeteer.work.hasNotificationPermission
-import com.jude.budgeteer.work.notificationsAllowed
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        // After a refusal Android only shows the prompt again while this is true.
-        val canAskAgain = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS))
-        viewModel.onPermissionResult(granted, canAskAgain)
-    }
-    LaunchedEffect(state.requestPermission) {
-        if (!state.requestPermission) return@LaunchedEffect
-        viewModel.onPermissionRequestLaunched()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            viewModel.onPermissionResult(granted = true, canAskAgain = true)
-        }
-    }
-    // The user may have just come back from system settings.
-    LifecycleResumeEffect(Unit) {
-        viewModel.onNotificationAvailabilityChecked(notificationsAllowed(context))
-        onPauseOrDispose { }
-    }
-
     SettingsContent(
         state = state,
         onBudgetClick = viewModel::onBudgetClick,
@@ -96,14 +58,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
         onDialogRemove = viewModel::onDialogRemove,
         onDialogDismiss = viewModel::onDialogDismiss,
         onMessageShown = viewModel::onMessageShown,
-        onBudgetAlertsToggle = { enabled ->
-            viewModel.onBudgetAlertsToggle(enabled, hasNotificationPermission(context))
-        },
-        onOpenNotificationSettings = {
-            val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-            context.startActivity(intent)
-        },
     )
 }
 
@@ -118,8 +72,6 @@ fun SettingsContent(
     onDialogRemove: () -> Unit,
     onDialogDismiss: () -> Unit,
     onMessageShown: () -> Unit,
-    onBudgetAlertsToggle: (Boolean) -> Unit,
-    onOpenNotificationSettings: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = state.message?.let { stringResource(it) }
@@ -185,21 +137,6 @@ fun SettingsContent(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
-            SectionHeader(R.string.settings_section_notifications)
-            // The whole row toggles, so the label is part of the touch target.
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.setting_budget_alerts)) },
-                supportingContent = { Text(stringResource(R.string.setting_budget_alerts_help)) },
-                trailingContent = { Switch(checked = settings.budgetAlertsEnabled, onCheckedChange = null) },
-                modifier = Modifier.toggleable(
-                    value = settings.budgetAlertsEnabled,
-                    role = Role.Switch,
-                    onValueChange = onBudgetAlertsToggle,
-                ),
-            )
-            NotificationWarning(state, onOpenNotificationSettings)
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.small))
             SectionHeader(R.string.settings_section_about)
             Column(
                 modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
@@ -236,27 +173,6 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
         trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
         modifier = Modifier.clickable(onClick = onClick),
     )
-}
-
-@Composable
-private fun NotificationWarning(state: SettingsUiState, onOpenSettings: () -> Unit) {
-    val message = when {
-        state.permissionDenial == PermissionDenial.CAN_ASK_AGAIN -> R.string.notif_permission_denied
-        state.permissionDenial == PermissionDenial.BLOCKED -> R.string.notif_permission_blocked
-        state.showBlockedWarning -> R.string.notif_system_blocked
-        else -> return
-    }
-    Column(modifier = Modifier.padding(horizontal = Spacing.medium)) {
-        Text(
-            text = stringResource(message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        // If Android can still ask, turning the switch on again is enough.
-        if (state.permissionDenial != PermissionDenial.CAN_ASK_AGAIN) {
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.action_open_settings)) }
-        }
-    }
 }
 
 @Composable
@@ -321,7 +237,6 @@ private fun SettingsContentPreview() {
             ),
             onBudgetClick = {}, onLimitClick = {}, onDialogTextChange = {}, onDialogSave = {},
             onDialogRemove = {}, onDialogDismiss = {}, onMessageShown = {},
-            onBudgetAlertsToggle = {}, onOpenNotificationSettings = {},
         )
     }
 }

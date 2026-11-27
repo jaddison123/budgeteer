@@ -48,7 +48,6 @@ class TransactionDetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val transactionRepository: TransactionRepository,
     private val rateRepository: RateRepository,
-    private val onExpenseSaved: () -> Unit,
 ) : ViewModel() {
 
     private val transactionId = savedStateHandle.toRoute<TransactionDetailRoute>().id
@@ -170,7 +169,6 @@ class TransactionDetailViewModel(
                 note = sanitiseNote(form.note),
             )
             if (result.isSuccess) {
-                onExpenseSaved()
                 _uiState.update { it.copy(isSaving = false, editForm = null) }
                 watchRate(null)
             } else {
@@ -230,7 +228,6 @@ class TransactionDetailViewModel(
                     createSavedStateHandle(),
                     container.transactionRepository,
                     container.rateRepository,
-                    onExpenseSaved = { container.workScheduler.checkBudgetsSoon() },
                 )
             }
         }

@@ -34,7 +34,6 @@ class AddTransactionViewModelTest {
     private val transactionDao = FakeTransactionDao()
     private val rateDao = FakeRateDao()
     private val api = FakeExchangeRateApi()
-    private var savedCallbacks = 0
 
     private val transactionRepository = TransactionRepository(dao = transactionDao, now = { now })
     private val rateRepository = RateRepository(api, rateDao, clock = { now })
@@ -53,7 +52,6 @@ class AddTransactionViewModelTest {
     private fun createViewModel() = AddTransactionViewModel(
         transactionRepository = transactionRepository,
         rateRepository = rateRepository,
-        onExpenseSaved = { savedCallbacks++ },
         today = today,
     )
 
@@ -86,7 +84,6 @@ class AddTransactionViewModelTest {
         assertEquals(R.string.error_category_required, errors.category)
         assertNull(errors.currency)
         assertTrue(transactionDao.rows.value.isEmpty())
-        assertEquals(0, savedCallbacks)
     }
 
     @Test
@@ -103,7 +100,6 @@ class AddTransactionViewModelTest {
         assertEquals(BigDecimal.ONE, saved.rateUsed)
         assertEquals("Weekly shop", saved.note)
         assertTrue(viewModel.uiState.value.saved)
-        assertEquals(1, savedCallbacks)
     }
 
     @Test

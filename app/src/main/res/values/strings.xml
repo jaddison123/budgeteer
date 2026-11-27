@@ -20,7 +20,6 @@
     <string name="action_next_month">Next month</string>
     <string name="action_set_budget">Set budget</string>
     <string name="action_remove">Remove</string>
-    <string name="action_open_settings">Open settings</string>
 
     <!-- Categories -->
     <string name="category_rent">Rent</string>
@@ -140,20 +139,8 @@
     <string name="limits_help" formatted="false">You’ll see a warning on the dashboard at 80% of a limit.</string>
     <string name="limits_exceed_budget">Your limits add up to %1$s, more than your monthly budget.</string>
     <string name="error_settings_save">Couldn’t save the setting. Try again.</string>
-    <string name="settings_section_notifications">Notifications</string>
-    <string name="setting_budget_alerts">Budget alerts</string>
-    <string name="setting_budget_alerts_help" formatted="false">Once a month, when you’ve used 80% of your monthly budget.</string>
-    <string name="notif_permission_denied">Budgeteer needs permission to show notifications. Turn the switch on again to allow it.</string>
-    <string name="notif_permission_blocked">Notifications are blocked for Budgeteer. Allow them in system settings to use this.</string>
-    <string name="notif_system_blocked">Notifications are turned off for Budgeteer, so you won’t see these.</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_rates_frequency">Exchange rates are published once a day.</string>
     <string name="about_icons">Icons: Material Icons by Google, Apache License 2.0.</string>
-
-    <!-- Notifications -->
-    <string name="channel_budget_alerts">Budget alerts</string>
-    <string name="channel_budget_alerts_description" formatted="false">When spending reaches 80% of your monthly budget.</string>
-    <string name="notif_budget_title">%1$d%% of your %2$s budget used</string>
-    <string name="notif_spent_of">%1$s of %2$s spent this month.</string>
 </resources>
 

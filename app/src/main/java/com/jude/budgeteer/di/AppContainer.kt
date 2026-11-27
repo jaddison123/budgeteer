@@ -9,7 +9,6 @@ import com.jude.budgeteer.data.remote.RATES_BASE_URL
 import com.jude.budgeteer.data.repository.RateRepository
 import com.jude.budgeteer.data.repository.SettingsRepository
 import com.jude.budgeteer.data.repository.TransactionRepository
-import com.jude.budgeteer.work.WorkScheduler
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -43,5 +42,4 @@ class AppContainer(context: Context) {
     val rateRepository by lazy { RateRepository(api, database.rateDao()) }
     val settingsRepository by lazy { SettingsRepository(appContext.dataStore) }
     val transactionRepository by lazy { TransactionRepository(database.transactionDao()) }
-    val workScheduler by lazy { WorkScheduler(appContext) }
 }

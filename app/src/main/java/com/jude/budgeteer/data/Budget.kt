@@ -1,7 +1,6 @@
 package com.jude.budgeteer.data
 
 import com.jude.budgeteer.data.local.Category
-import java.time.YearMonth
 
 const val ALERT_THRESHOLD_PERCENT = 80
 
@@ -40,9 +39,3 @@ fun summarise(totals: Map<Category, Long>, budgetMinor: Long?, limits: Map<Categ
 // Rounds down so 79.9% doesn't count as 80%.
 fun percentOf(part: Long, whole: Long): Int =
     if (whole <= 0) 0 else (part * 100 / whole).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-// Storing only the last alerted month is enough for "once a month".
-fun shouldSendBudgetAlert(summary: BudgetSummary, month: YearMonth, lastAlertedMonth: YearMonth?): Boolean {
-    val percent = summary.percentOfBudget ?: return false
-    return percent >= ALERT_THRESHOLD_PERCENT && month != lastAlertedMonth
-}

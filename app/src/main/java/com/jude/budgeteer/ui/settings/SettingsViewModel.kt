@@ -29,28 +29,16 @@ data class AmountDialogState(
     val error: Int? = null,
 )
 
-enum class PermissionDenial { CAN_ASK_AGAIN, BLOCKED }
-
 data class SettingsUiState(
     val isLoading: Boolean = true,
     val settings: Settings = Settings(),
     val dialog: AmountDialogState? = null,
     val message: Int? = null,
-    val requestPermission: Boolean = false,
-    val permissionDenial: PermissionDenial? = null,
-    val notificationsBlocked: Boolean = false,
 ) {
-    // Alerts are on but switched off in system settings.
-    val showBlockedWarning: Boolean
-        get() = notificationsBlocked && permissionDenial == null && settings.budgetAlertsEnabled
-
     val limitsTotalMinor: Long get() = settings.categoryLimits.values.sum()
 }
 
-class SettingsViewModel(
-    private val settingsRepository: SettingsRepository,
-    private val checkBudgetsNow: () -> Unit,
-) : ViewModel() {
+class SettingsViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -90,46 +78,6 @@ class SettingsViewModel(
 
     fun onMessageShown() = _uiState.update { it.copy(message = null) }
 
-    // Turning alerts on is when we ask for the notification permission.
-    fun onBudgetAlertsToggle(enabled: Boolean, hasPermission: Boolean) {
-        if (!enabled) {
-            setBudgetAlertsEnabled(false)
-        } else if (hasPermission) {
-            setBudgetAlertsEnabled(true)
-        } else {
-            _uiState.update { it.copy(requestPermission = true, permissionDenial = null) }
-        }
-    }
-
-    fun onPermissionRequestLaunched() = _uiState.update { it.copy(requestPermission = false) }
-
-    fun onPermissionResult(granted: Boolean, canAskAgain: Boolean) {
-        val denial = when {
-            granted -> null
-            canAskAgain -> PermissionDenial.CAN_ASK_AGAIN
-            else -> PermissionDenial.BLOCKED
-        }
-        _uiState.update { it.copy(permissionDenial = denial) }
-        if (granted) setBudgetAlertsEnabled(true)
-    }
-
-    // Checked on every resume, since the user may have changed system settings.
-    fun onNotificationAvailabilityChecked(allowed: Boolean) = _uiState.update {
-        it.copy(notificationsBlocked = !allowed, permissionDenial = if (allowed) null else it.permissionDenial)
-    }
-
-    private fun setBudgetAlertsEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            val result = settingsRepository.setBudgetAlertsEnabled(enabled)
-            if (result.isFailure) {
-                _uiState.update { it.copy(message = R.string.error_settings_save) }
-            } else if (enabled) {
-                // Sends the alert straight away if spending is already over 80%.
-                checkBudgetsNow()
-            }
-        }
-    }
-
     private fun openDialog(category: Category?, currentMinor: Long?) {
         val text = if (currentMinor == null) "" else formatAmountForInput(currentMinor, HOME_CURRENCY)
         _uiState.update { it.copy(dialog = AmountDialogState(category, text, canRemove = currentMinor != null)) }
@@ -154,7 +102,7 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as BudgeteerApplication).container
-                SettingsViewModel(container.settingsRepository) { container.workScheduler.checkBudgetsSoon() }
+                SettingsViewModel(container.settingsRepository)
             }
         }
     }
