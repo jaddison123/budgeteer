@@ -1,7 +1,6 @@
 package com.jude.budgeteer.ui.transactions
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -25,15 +26,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,6 +61,11 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
 
 // Room for the FAB so it never covers the last row.
 private val FabClearance = 88.dp
+
+private val CardCorner = 16.dp
+
+// Lines up the divider with the text, past the 40dp icon and ListItem's 16dp paddings.
+private val DividerInset = 72.dp
 
 @Composable
 fun TransactionsScreen(
@@ -193,43 +203,78 @@ private fun TransactionList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small),
+                        .padding(start = Spacing.large, end = Spacing.large, top = Spacing.medium, bottom = Spacing.small),
                 )
             }
-            items(day.transactions, key = { it.id }) { transaction ->
+            // Each expense stays its own lazy item; rounding only the first and last
+            // rows makes the day look like one card.
+            itemsIndexed(day.transactions, key = { _, transaction -> transaction.id }) { index, transaction ->
                 TransactionRow(
                     transaction = transaction,
+                    isFirst = index == 0,
+                    isLast = index == day.transactions.lastIndex,
                     onClick = { onTransactionClick(transaction.id) },
                 )
-                HorizontalDivider()
             }
         }
     }
 }
 
 @Composable
-private fun TransactionRow(transaction: TransactionEntity, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(transaction.category.labelRes)) },
-        supportingContent = transaction.note?.let { note -> { Text(note, maxLines = 1) } },
-        // GBP first, then the original amount for foreign expenses.
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = formatAmount(transaction.convertedAmountMinor, transaction.homeCurrencyCode),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (transaction.currencyCode != transaction.homeCurrencyCode) {
-                    Text(
-                        text = formatAmount(transaction.amountMinor, transaction.currencyCode),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        modifier = Modifier.clickable(onClick = onClick),
+private fun TransactionRow(
+    transaction: TransactionEntity,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) CardCorner else 0.dp,
+        topEnd = if (isFirst) CardCorner else 0.dp,
+        bottomStart = if (isLast) CardCorner else 0.dp,
+        bottomEnd = if (isLast) CardCorner else 0.dp,
     )
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.medium),
+    ) {
+        Column {
+            if (!isFirst) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(start = DividerInset),
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(transaction.category.labelRes)) },
+                supportingContent = transaction.note?.let { note -> { Text(note, maxLines = 1) } },
+                leadingContent = { CategoryIcon(transaction.category) },
+                // GBP first, then the original amount for foreign expenses.
+                trailingContent = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = formatAmount(transaction.convertedAmountMinor, transaction.homeCurrencyCode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (transaction.currencyCode != transaction.homeCurrencyCode) {
+                            Text(
+                                text = formatAmount(transaction.amountMinor, transaction.currencyCode),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                // The Surface behind supplies the card colour.
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+        }
+    }
 }
 
 @Composable
