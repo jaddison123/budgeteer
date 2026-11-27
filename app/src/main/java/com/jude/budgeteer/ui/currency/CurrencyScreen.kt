@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,6 +49,7 @@ import com.jude.budgeteer.data.repository.RateQuote
 import com.jude.budgeteer.data.repository.RefreshOutcome
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -90,12 +92,14 @@ fun CurrencyContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_currency)) },
+                colors = appBarColors(),
                 actions = {
                     if (state.isRefreshing) {
                         CircularProgressIndicator(
                             modifier = Modifier
                                 .padding(horizontal = Spacing.medium)
                                 .size(24.dp),
+                            color = LocalContentColor.current,
                             strokeWidth = 2.dp,
                         )
                     } else {

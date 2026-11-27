@@ -42,6 +42,7 @@ import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -138,6 +139,7 @@ fun TransactionDetailContent(
                         }
                     }
                 },
+                colors = appBarColors(),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

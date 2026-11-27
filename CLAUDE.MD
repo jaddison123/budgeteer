@@ -89,8 +89,7 @@ Course materials, Social, Subscriptions, Other.
 - Comments explain WHY and any non-obvious decision, not what the next line does.
   Keep comments short and only where something isn't obvious; no KDoc blocks. Cite any third-party snippet
   at the point of use (Harvard webpage format, as a comment).
-- UI: restrained Material 3. A custom colour scheme with one accent colour, consistent
-  8dp spacing, real typography hierarchy. No emoji, no gradients, no "Welcome back!"
+- UI: restrained Material 3. A custom colour scheme, consistent 8dp spacing, real typography hierarchy. No emoji, no gradients, no "Welcome back!"
   banners, no decorative cards-inside-cards, no placeholder lorem ipsum. Copy should
   be short, plain and specific.
 - All user-facing strings in strings.xml. Content descriptions on icons.

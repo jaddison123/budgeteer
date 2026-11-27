@@ -31,6 +31,8 @@ import com.jude.budgeteer.ui.navigation.SettingsRoute
 import com.jude.budgeteer.ui.navigation.TransactionDetailRoute
 import com.jude.budgeteer.ui.navigation.TransactionsRoute
 import com.jude.budgeteer.ui.settings.SettingsScreen
+import com.jude.budgeteer.ui.theme.navigationBarColor
+import com.jude.budgeteer.ui.theme.navigationBarItemColors
 import com.jude.budgeteer.ui.transactions.AddTransactionScreen
 import com.jude.budgeteer.ui.transactions.TransactionDetailScreen
 import com.jude.budgeteer.ui.transactions.TransactionsScreen
@@ -59,7 +61,7 @@ fun BudgeteerApp() {
         bottomBar = {
             // Only shown on the four tabs, not on Add or Detail.
             if (selectedTab != null) {
-                NavigationBar {
+                NavigationBar(containerColor = navigationBarColor()) {
                     for (tab in tabs) {
                         NavigationBarItem(
                             selected = tab == selectedTab,
@@ -67,6 +69,7 @@ fun BudgeteerApp() {
                             // The label already describes it.
                             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                             label = { Text(stringResource(tab.label)) },
+                            colors = navigationBarItemColors(),
                         )
                     }
                 }

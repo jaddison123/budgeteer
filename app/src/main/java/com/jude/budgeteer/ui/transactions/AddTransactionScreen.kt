@@ -25,6 +25,7 @@ import com.jude.budgeteer.R
 import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 import java.time.LocalDate
 
 @Composable
@@ -82,6 +83,7 @@ fun AddTransactionContent(
             TopAppBar(
                 title = { Text(stringResource(R.string.title_add_transaction)) },
                 navigationIcon = { UpButton(onClick = onNavigateUp) },
+                colors = appBarColors(),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

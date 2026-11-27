@@ -33,15 +33,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jude.budgeteer.R
-import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.BudgetSummary
 import com.jude.budgeteer.data.CategorySpend
+import com.jude.budgeteer.data.HOME_CURRENCY
 import com.jude.budgeteer.data.formatAmount
-import com.jude.budgeteer.data.percentOf
 import com.jude.budgeteer.data.local.Category
+import com.jude.budgeteer.data.percentOf
 import com.jude.budgeteer.data.summarise
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 import com.jude.budgeteer.ui.transactions.CategoryIcon
 import com.jude.budgeteer.ui.transactions.labelRes
 import java.time.YearMonth
@@ -68,7 +69,7 @@ fun DashboardContent(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_dashboard)) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_dashboard)) }, colors = appBarColors()) },
     ) { innerPadding ->
         val contentModifier = Modifier
             .fillMaxSize()

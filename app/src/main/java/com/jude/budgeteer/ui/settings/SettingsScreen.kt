@@ -45,6 +45,7 @@ import com.jude.budgeteer.data.formatAmount
 import com.jude.budgeteer.ui.currency.RatesAttribution
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
@@ -81,7 +82,7 @@ fun SettingsContent(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_settings)) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_settings)) }, colors = appBarColors()) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         if (state.isLoading) {

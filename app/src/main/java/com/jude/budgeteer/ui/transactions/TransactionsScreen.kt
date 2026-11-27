@@ -50,6 +50,7 @@ import com.jude.budgeteer.data.local.Category
 import com.jude.budgeteer.data.local.TransactionEntity
 import com.jude.budgeteer.ui.theme.BudgeteerTheme
 import com.jude.budgeteer.ui.theme.Spacing
+import com.jude.budgeteer.ui.theme.appBarColors
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -98,9 +99,13 @@ fun TransactionsContent(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_transactions)) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.title_transactions)) }, colors = appBarColors()) },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddClick) {
+            FloatingActionButton(
+                onClick = onAddClick,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.transactions_add))
             }
         },
