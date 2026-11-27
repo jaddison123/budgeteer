@@ -1,7 +1,9 @@
 package com.jude.budgeteer.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -16,7 +18,8 @@ object Spacing {
     val large = 24.dp
 }
 
-// One green accent; secondary/tertiary are greys so no other colours sneak in.
+// One green accent. Secondary, tertiary and the surface shades are green-tinted greys:
+// left unset, Material fills them with its default purple tones.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF1F6B57),
     onPrimary = Color(0xFFFFFFFF),
@@ -24,17 +27,30 @@ private val LightColors = lightColorScheme(
     onPrimaryContainer = Color(0xFF0A2E24),
     secondary = Color(0xFF444845),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE3E5E1),
-    onSecondaryContainer = Color(0xFF1A1C1B),
+    secondaryContainer = Color(0xFFDCE8E2),
+    onSecondaryContainer = Color(0xFF16201C),
     tertiary = Color(0xFF444845),
     onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFFFAFAF8),
+    tertiaryContainer = Color(0xFFE3E5E1),
+    onTertiaryContainer = Color(0xFF1A1C1B),
+    background = Color(0xFFF7FAF8),
     onBackground = Color(0xFF1A1C1B),
-    surface = Color(0xFFFAFAF8),
+    surface = Color(0xFFF7FAF8),
     onSurface = Color(0xFF1A1C1B),
     surfaceVariant = Color(0xFFE3E5E1),
     onSurfaceVariant = Color(0xFF444845),
+    surfaceDim = Color(0xFFD7DBD8),
+    surfaceBright = Color(0xFFF7FAF8),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F5F2),
+    surfaceContainer = Color(0xFFEBF0EC),
+    surfaceContainerHigh = Color(0xFFE5EBE7),
+    surfaceContainerHighest = Color(0xFFDFE5E1),
+    inverseSurface = Color(0xFF2E3230),
+    inverseOnSurface = Color(0xFFEFF1EE),
+    inversePrimary = Color(0xFF8ED3BC),
     outline = Color(0xFF747874),
+    outlineVariant = Color(0xFFC3C8C4),
     error = Color(0xFFB3261E),
 )
 
@@ -45,17 +61,30 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFCDE8DE),
     secondary = Color(0xFFC4C7C3),
     onSecondary = Color(0xFF121413),
-    secondaryContainer = Color(0xFF2E312F),
-    onSecondaryContainer = Color(0xFFE2E3E0),
+    secondaryContainer = Color(0xFF2B3A34),
+    onSecondaryContainer = Color(0xFFD6E6DE),
     tertiary = Color(0xFFC4C7C3),
     onTertiary = Color(0xFF121413),
-    background = Color(0xFF121413),
+    tertiaryContainer = Color(0xFF2E312F),
+    onTertiaryContainer = Color(0xFFE2E3E0),
+    background = Color(0xFF111413),
     onBackground = Color(0xFFE2E3E0),
-    surface = Color(0xFF121413),
+    surface = Color(0xFF111413),
     onSurface = Color(0xFFE2E3E0),
     surfaceVariant = Color(0xFF2E312F),
     onSurfaceVariant = Color(0xFFC4C7C3),
+    surfaceDim = Color(0xFF111413),
+    surfaceBright = Color(0xFF373B39),
+    surfaceContainerLowest = Color(0xFF0C0F0E),
+    surfaceContainerLow = Color(0xFF191C1B),
+    surfaceContainer = Color(0xFF1D211F),
+    surfaceContainerHigh = Color(0xFF272B29),
+    surfaceContainerHighest = Color(0xFF323634),
+    inverseSurface = Color(0xFFE0E3E0),
+    inverseOnSurface = Color(0xFF2E3230),
+    inversePrimary = Color(0xFF1F6B57),
     outline = Color(0xFF8E918D),
+    outlineVariant = Color(0xFF434845),
     error = Color(0xFFF2B8B5),
 )
 
@@ -69,12 +98,20 @@ private val AppTypography = Typography(
     labelLarge = default.labelLarge.copy(fontWeight = FontWeight.Medium),
 )
 
+// Rounder than the Material defaults (12dp cards) for a softer look.
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+)
+
 // No dynamic colour, so the app looks the same on every phone.
 @Composable
 fun BudgeteerTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = AppTypography,
+        shapes = AppShapes,
         content = content,
     )
 }
