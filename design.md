@@ -41,7 +41,7 @@
 **The App shell `BudgeteerApp`**
 
 - `Scaffold` which the page frame sits in
-- `NavigationBar` has 4 tabs at the bottom,
+- `NavigationBar` has 4 tabs
 - `TopAppBar` is used on each screen for titles
 
 **Dashboard `DashboardContent`**
@@ -138,15 +138,15 @@ TransactionList  ◀──  TransactionsViewModel.uiState  ◀──────
 
 Data splits into:
 
-- `data/remote` Which holds the `ExchangeRateApi`
-- `data/repository` Which holds the repositories
+- `data/remote` Which holds `ExchangeRateApi`
+- `data/repository` Which holds repositories
 - `data/local` which holds room entities and DAOs
 
 Money stores as whole pence `Long`, and rates as `BigDecimal`
 
 `AppContainer` makes the API, Database and repositories, while Viewmodels receive from factories.
 
-`TransactionRepository` can store expenses in room, whereas `SettingsRepository` stores the budget in DataStore, `RateRepository` downloads and validates exchange rates and saves them to the Room, which the UI reads from which lets the saved rates work offline
+`TransactionRepository` stores expenses in room, whereas `SettingsRepository` stores the budget in DataStore, `RateRepository` downloads and validates exchange rates and saves them to the Room, which the UI reads from which lets the saved rates work offline
 
 ### Schemas
 
