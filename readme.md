@@ -13,6 +13,10 @@ My AI prompts/instructions are in ai-logs/
 
 Budgeteer was made using Android Studio, with testing using it’s emulator. 55 unit tests passed, GitHub tracked each stage of the app creation, and the app’s icons come from Google's material symbols.
 
+I used Android studio's database inspector to debug and check what `Room` was saving, this gave live updates while the app ran
+
+
+
 When working with Claude, i created a CLAUDE.md file to follow constraints, and I reviewed each change made with it thoroughly so i could understand what was happening.
 
 The AI was wrong in multiple ways where i had to take control, the currency dropdown was virtually unusable in landscape mode since the keyboard overlapped the options, the AI tried to argue that it was correct and was normal on landscape, i had to replace this with a full screen selector.
