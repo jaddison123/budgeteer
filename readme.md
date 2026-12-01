@@ -13,7 +13,7 @@ My AI prompts/instructions are in ai-logs/
 
 Budgeteer was made using Android Studio, with testing using it’s emulator. 55 unit tests passed, GitHub tracked each stage of the app creation, and the app’s icons come from Google's material symbols.
 
-I used Android studio's database inspector to debug and check what `Room` was saving, this gave live updates while the app ran
+I used Android Studio's database inspector to debug and check what `Room` was saving, this gave live updates while the app ran
 
 
 
