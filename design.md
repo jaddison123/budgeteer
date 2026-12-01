@@ -6,7 +6,7 @@
 
 ## App Overview
 
-“Budgeteer” is a budget tracker for students, the user can log transactions in a variety of currency’s, which can be converted to GBP using live exchange rates.
+“Budgeteer” is a budget tracker for students, the user can log transactions in a variety of currencies, which can be converted to GBP using live exchange rates.
 
 **Core Functions**
 
@@ -48,7 +48,7 @@
 
 - `Card` contained in `BudgetHeader` which summarizes spending and budget,
 - `LinearProgressIndicator` shows how much has been spent.
-- `CategoryList` shows a list of category’s under
+- `CategoryList` shows a list of categories
 
 **Transactions `TransactionsContent`**
 
@@ -67,17 +67,17 @@
 **Currency `CurrencyContent`**
 
 - `SectionCard` contains `CurrencyField` and `Converter` which has `OutlinedTextField` for amount, also contains a swap button to swap direction.
-- `RatePanel` shows the exchange rate and it’s its last update, with an `IconButton` in the `TopAppBar` to update the rates
+- `RatePanel` shows the exchange rate and its last update, with an `IconButton` in the `TopAppBar` to update the rates
 
 **Settings `SettingsContent`**
 
 - has `SettingRow` which opens `BudgetDialog` to set monthly budget
-- `CircularProgressIndicator` is on screens that load data
-- Save/Delete/Refresh errors appear in `Snackbar`, loading errors appear as a message
+
+
 
 ### State Hoisting
 
-All 6 screen content composables (`DashboardContent`, `TransactionsContent`, `AddTransactionContent`, `TransactionDetailContent`, `CurrencyContent`, `SettingsContent`) as well as the components in them (`TransactionList`, `MonthSwitcher`, `TransactionFormFields`) are stateless, these all receive data and event lambdas as parameters. State gets hoisted to every screen’s Viewmodel, and its stateful wrapper (eg. `TransactionsScreen`) collects it
+All 6 screen content composables  as well as the components in them (`TransactionList`, `MonthSwitcher`, `TransactionFormFields`) are stateless, these all receive data and event lambdas as parameters. State gets hoisted to every screen’s Viewmodel, and its stateful wrapper (eg. `TransactionsScreen`) collects it
 
 Navigation is hoisted to `BudgeteerApp`. `CurrencyField` and `CategoryField` use `rememberSaveable`, and `ExpenseDatePicker` uses `rememberDatePickerState` to keep UI state
 
@@ -103,7 +103,7 @@ fun TransactionsScreen(
 
 ### Responsive Design
 
-Both screen orientations have 1 layout. Screens scroll and stretch (`verticalScroll`, `LazyColumn`) to the width available to ensure no elements are cutoff in landscape. The window will resize atop of the keyboard while `CurrencyField` shows a full screen picker that keeps search results visible. There's light and dark color schemes, rounded edges and spacing that adhere to Material Design Guidelines, using Google's Material 3 Components.
+Both screen orientations have 1 layout. Screens scroll and stretch (`verticalScroll`, `LazyColumn`) to the width available to ensure no elements are cutoff in landscape. The window will resize atop of the keyboard while `CurrencyField` shows a full screen picker that keeps search results visible. There's light and dark color schemes, rounded edges and spacing that adhere to Material Design Guidelines.
 
 ## MVVM Architecture & State Management
 
@@ -123,7 +123,7 @@ While the users creates a foreign currency expense, choosing the currency calls 
 
 The room’s `Flow` updates `TransactionsViewModel` which shows the new transaction. Any failure’s shown in `Snackbar` using `errorMessage`
 
-**Map of data flow**
+
 
 ```
 View                         ViewModel                     Data
@@ -192,11 +192,6 @@ data class RateEntity(
 ## Navigation & Resilience
 
 The `NavHost` in `BudgeteerApp` contains 4 tab destinations:
-
-- `DashboardRoute`
-- `TransactionsRoute`, `AddTransactionRoute` and `TransactionDetailRoute` opens from transactions
-- `CurrencyRoute`
-- `SettingsRoute`
 
 ```
 NavHost (BudgeteerApp)

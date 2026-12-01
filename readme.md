@@ -6,6 +6,9 @@
 
 I acknowledge use of Claude https://claude.ai, to help complete the assessment, including generating and debugging code, giving technical suggestions.
 
+My AI prompts/instructions are in ai-logs/
+
+
 ## Tool Review
 
 Budgeteer was made using Android Studio, with testing using it’s emulator. 55 unit tests passed, GitHub tracked each stage of the app creation, and the app’s icons come from Google's material symbols.
